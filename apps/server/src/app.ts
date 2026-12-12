@@ -8,6 +8,7 @@ import { sessionMiddleware } from "./middleware/session";
 import { auth } from "./routes/auth";
 import { health } from "./routes/health";
 import { me } from "./routes/me";
+import { myPastes, pastes, raw } from "./routes/pastes";
 
 /** 20 back to back, then one every 3s per IP. Plenty for humans, slow for scripts. */
 export const DEFAULT_AUTH_RATE_LIMIT: RateLimitConfig = { capacity: 20, refillPerMinute: 20 };
@@ -34,9 +35,13 @@ export function createApp(
     setInterval(authLimiter.sweep, 5 * 60_000).unref();
   }
   app.use("/api/*", csrf, sessionMiddleware);
+  app.use("/raw/*", sessionMiddleware);
   app.route("/api/health", health);
   app.route("/api/auth", auth);
+  app.route("/api/me/pastes", myPastes);
   app.route("/api/me", me);
+  app.route("/api/pastes", pastes);
+  app.route("/raw", raw);
   app.onError(errorHandler);
   app.notFound(notFoundHandler);
   return app;

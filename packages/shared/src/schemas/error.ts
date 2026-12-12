@@ -6,6 +6,7 @@ export const ErrorCode = z.enum([
   "forbidden",
   "not_found",
   "conflict",
+  "payload_too_large",
   "rate_limited",
   "internal_error",
   "error",
