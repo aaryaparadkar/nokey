@@ -18,7 +18,7 @@ export function createTestApp({
       sessionSecret: "test-secret-test-secret-test-secret",
       trustProxy,
     },
-    { log: false, authRateLimit },
+    { log: false, authRateLimit, sweepIntervalMs: false },
   );
 
   const jar = new Map<string, string>();

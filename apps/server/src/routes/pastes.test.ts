@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { MAX_PASTE_BYTES, type PasteResponse, type Visibility } from "@nokey/shared";
 import type { PublicKeyCredentialCreationOptionsJSON } from "@simplewebauthn/server";
+import { eq } from "drizzle-orm";
+import { getPasteById, sweepExpiredPastes } from "../db/repos/pastes";
+import { pastes as pastesTable } from "../db/schema";
 import { createTestApp } from "../test/app";
 import { SoftAuthenticator } from "../test/soft-authenticator";
 
@@ -203,5 +206,131 @@ describe("GET /api/me/pastes", () => {
     expect(pastes.map((p) => p.id).sort()).toEqual([a.id, b.id].sort());
     expect(pastes[0]).not.toHaveProperty("content");
     expect(pastes[0]).not.toHaveProperty("userId");
+  });
+});
+
+describe("expiry", () => {
+  const expire = (id: string) =>
+    t.db
+      .update(pastesTable)
+      .set({ expiresAt: new Date(Date.now() - 1) })
+      .where(eq(pastesTable.id, id))
+      .run();
+
+  test("expiresIn sets expiresAt; never leaves it null", async () => {
+    const res = await t.req("POST", "/api/pastes", { body: { content: "x", expiresIn: "1h" } });
+    const p = (await res.json()) as PasteResponse;
+    const ms = Date.parse(p.expiresAt ?? "") - Date.now();
+    expect(ms).toBeGreaterThan(59 * 60_000);
+    expect(ms).toBeLessThanOrEqual(60 * 60_000);
+    expect((await create(t.req, "public")).expiresAt).toBeNull();
+  });
+
+  test("rejects unknown expiry", async () => {
+    const res = await t.req("POST", "/api/pastes", { body: { content: "x", expiresIn: "1y" } });
+    expect(res.status).toBe(400);
+  });
+
+  test("expired paste is 404 everywhere and gets deleted on read", async () => {
+    await signUp(t.req, "me");
+    const p = await create(t.req, "public");
+    expire(p.id);
+    expect((await t.req("GET", `/api/pastes/${p.id}`)).status).toBe(404);
+    expect((await t.req("GET", `/raw/${p.id}`)).status).toBe(404);
+    expect((await t.req("POST", `/api/pastes/${p.id}/open`)).status).toBe(404);
+    expect((await t.req("DELETE", `/api/pastes/${p.id}`)).status).toBe(404);
+    expect(getPasteById(t.db, p.id)).toBeUndefined();
+  });
+
+  test("expired pastes drop out of my list", async () => {
+    await signUp(t.req, "me");
+    const a = await create(t.req, "public");
+    const b = await create(t.req, "public");
+    expire(a.id);
+    const { pastes } = (await (await t.req("GET", "/api/me/pastes")).json()) as {
+      pastes: { id: string }[];
+    };
+    expect(pastes.map((p) => p.id)).toEqual([b.id]);
+  });
+
+  test("sweep deletes only expired pastes", async () => {
+    const a = await create(t.req, "public");
+    const b = await create(t.req, "public");
+    expire(a.id);
+    expect(sweepExpiredPastes(t.db)).toBe(1);
+    expect(getPasteById(t.db, a.id)).toBeUndefined();
+    expect(getPasteById(t.db, b.id)).toBeDefined();
+  });
+});
+
+describe("burn after read", () => {
+  const burnable = async (req: Client["req"] = t.req, visibility: Visibility = "unlisted") => {
+    const res = await req("POST", "/api/pastes", {
+      body: { content: "top secret", visibility, burnAfterRead: true },
+    });
+    expect(res.status).toBe(201);
+    return (await res.json()) as PasteResponse;
+  };
+
+  test("GET is sealed: no content, nothing burns, raw refuses", async () => {
+    const p = await burnable();
+    for (let i = 0; i < 3; i++) {
+      const res = await t.req("GET", `/api/pastes/${p.id}`);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as PasteResponse;
+      expect(body.content).toBeNull();
+      expect(body.burnAfterRead).toBe(true);
+    }
+    const raw = await t.req("GET", `/raw/${p.id}`);
+    expect(raw.status).toBe(403);
+    expect(await raw.text()).not.toContain("top secret");
+    expect(getPasteById(t.db, p.id)).toBeDefined();
+  });
+
+  test("open reveals once, then it's gone", async () => {
+    const p = await burnable();
+    const res = await t.req("POST", `/api/pastes/${p.id}/open`);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as PasteResponse).content).toBe("top secret");
+    expect((await t.req("POST", `/api/pastes/${p.id}/open`)).status).toBe(404);
+    expect((await t.req("GET", `/api/pastes/${p.id}`)).status).toBe(404);
+  });
+
+  test("concurrent opens: exactly one wins", async () => {
+    const p = await burnable();
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () => otherBrowser()("POST", `/api/pastes/${p.id}/open`)),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([200, 404, 404, 404, 404]);
+  });
+
+  test("owner sees it without burning; others burn it", async () => {
+    await signUp(t.req, "owner");
+    const p = await burnable(t.req, "public");
+    const own = (await (await t.req("GET", `/api/pastes/${p.id}`)).json()) as PasteResponse;
+    expect(own.content).toBe("top secret");
+    expect((await t.req("POST", `/api/pastes/${p.id}/open`)).status).toBe(200);
+    expect((await t.req("GET", `/raw/${p.id}`)).status).toBe(200);
+    expect(getPasteById(t.db, p.id)).toBeDefined();
+
+    expect((await otherBrowser()("POST", `/api/pastes/${p.id}/open`)).status).toBe(200);
+    expect(getPasteById(t.db, p.id)).toBeUndefined();
+  });
+
+  test("private burn paste stays 404 to others", async () => {
+    await signUp(t.req, "owner");
+    const p = await burnable(t.req, "private");
+    expect((await otherBrowser()("POST", `/api/pastes/${p.id}/open`)).status).toBe(404);
+    expect(getPasteById(t.db, p.id)).toBeDefined();
+  });
+
+  test("open needs a same-origin request", async () => {
+    const p = await burnable();
+    const res = await t.app.request(`/api/pastes/${p.id}/open`, {
+      method: "POST",
+      headers: { Origin: "https://evil.example" },
+    });
+    expect(res.status).toBe(403);
+    expect(getPasteById(t.db, p.id)).toBeDefined();
   });
 });

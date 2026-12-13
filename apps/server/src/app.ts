@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { logger } from "hono/logger";
 import type { AppDeps, AppEnv } from "./context";
+import { sweepExpiredPastes } from "./db/repos/pastes";
 import { csrf } from "./middleware/csrf";
 import { errorHandler, notFoundHandler } from "./middleware/error";
 import { createRateLimiter, type RateLimitConfig } from "./middleware/rate-limit";
@@ -17,11 +18,17 @@ export type CreateAppOptions = {
   log?: boolean;
   /** Token bucket for /api/auth/*; false disables it. */
   authRateLimit?: RateLimitConfig | false;
+  /** How often to delete expired pastes; false disables the sweep (reads still check expiry). */
+  sweepIntervalMs?: number | false;
 };
 
 export function createApp(
   deps: AppDeps,
-  { log = true, authRateLimit = DEFAULT_AUTH_RATE_LIMIT }: CreateAppOptions = {},
+  {
+    log = true,
+    authRateLimit = DEFAULT_AUTH_RATE_LIMIT,
+    sweepIntervalMs = 60_000,
+  }: CreateAppOptions = {},
 ) {
   const app = new Hono<AppEnv>();
   const authLimiter = authRateLimit ? createRateLimiter(authRateLimit) : null;
@@ -33,6 +40,9 @@ export function createApp(
   if (authLimiter) {
     app.use("/api/auth/*", authLimiter.middleware);
     setInterval(authLimiter.sweep, 5 * 60_000).unref();
+  }
+  if (sweepIntervalMs) {
+    setInterval(() => sweepExpiredPastes(deps.db), sweepIntervalMs).unref();
   }
   app.use("/api/*", csrf, sessionMiddleware);
   app.use("/raw/*", sessionMiddleware);

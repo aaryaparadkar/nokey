@@ -16,4 +16,6 @@ export const queryClient = new QueryClient({
 export const queryKeys = {
   health: ["health"] as const,
   session: ["session"] as const,
+  paste: (id: string) => ["paste", id] as const,
+  myPastes: ["my-pastes"] as const,
 };

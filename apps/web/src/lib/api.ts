@@ -1,12 +1,15 @@
 import {
   ApiErrorBody,
+  type CreatePasteRequest,
   CreationOptionsJSON,
   type ErrorCode,
   HealthResponse,
   type LoginVerifyRequest,
   LoginVerifyResponse,
   MeResponse,
+  MyPastesResponse,
   OkResponse,
+  PasteResponse,
   type RegisterOptionsRequest,
   type RegisterVerifyRequest,
   RegisterVerifyResponse,
@@ -83,4 +86,14 @@ export const api = {
     }
   },
   logout: () => request("/api/auth/logout", OkResponse, { method: "POST" }),
+  createPaste: (body: CreatePasteRequest) =>
+    request("/api/pastes", PasteResponse, { method: "POST", body }),
+  paste: (id: string, signal?: AbortSignal) =>
+    request(`/api/pastes/${encodeURIComponent(id)}`, PasteResponse, { signal }),
+  /** Reveals a burn-after-read paste, which deletes it on the server. */
+  openPaste: (id: string) =>
+    request(`/api/pastes/${encodeURIComponent(id)}/open`, PasteResponse, { method: "POST" }),
+  deletePaste: (id: string) =>
+    request(`/api/pastes/${encodeURIComponent(id)}`, OkResponse, { method: "DELETE" }),
+  myPastes: (signal?: AbortSignal) => request("/api/me/pastes", MyPastesResponse, { signal }),
 };
