@@ -4,14 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>nokey — passkey-only pastebin</title>
-    <script>
-      try {
-        const t = localStorage.getItem("theme");
-        const dark = t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
-        document.documentElement.classList.toggle("dark", dark);
-        document.documentElement.dataset.theme = dark ? "dark" : "light";
-      } catch {}
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body class="sodium">
     <div id="root"></div>

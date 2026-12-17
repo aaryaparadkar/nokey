@@ -39,8 +39,8 @@
    subset files from design.how, where they sit beside their licence; a copy you host yourself goes first in each src
    list. Without them the stacks fall back to the platform monospace and UI sans. */
 
-@font-face { font-family: "Commit Mono"; src: url("https://design.how/fonts/sodium/CommitMono-Regular.woff2") format("woff2"), url("/fonts/sodium/CommitMono-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
-@font-face { font-family: "Inter Display"; src: url("https://design.how/fonts/sodium/InterDisplay-Regular.woff2") format("woff2"), url("/fonts/sodium/InterDisplay-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Commit Mono"; src: url("/fonts/sodium/CommitMono-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Inter Display"; src: url("/fonts/sodium/InterDisplay-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
 
 [data-system="sodium"], .sodium {
   /* == Surfaces == */

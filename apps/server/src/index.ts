@@ -14,13 +14,16 @@ setInterval(() => {
   sweepExpiredSessions(db);
 }, 60_000).unref();
 
-const app = createApp({
-  db,
-  rp,
-  secureCookies: env.NODE_ENV === "production",
-  sessionSecret: env.SESSION_SECRET,
-  trustProxy: env.TRUST_PROXY,
-});
+const app = createApp(
+  {
+    db,
+    rp,
+    secureCookies: env.NODE_ENV === "production",
+    sessionSecret: env.SESSION_SECRET,
+    trustProxy: env.TRUST_PROXY,
+  },
+  { hsts: env.NODE_ENV === "production", webDist: env.WEB_DIST },
+);
 
 console.log(`nokey server listening on http://localhost:${env.PORT} (RP ID: ${rp.id})`);
 

@@ -2,9 +2,11 @@ import { Hono } from "hono";
 import { logger } from "hono/logger";
 import type { AppDeps, AppEnv } from "./context";
 import { sweepExpiredPastes } from "./db/repos/pastes";
+import { serveWebApp } from "./lib/static";
 import { csrf } from "./middleware/csrf";
 import { errorHandler, notFoundHandler } from "./middleware/error";
 import { createRateLimiter, type RateLimitConfig } from "./middleware/rate-limit";
+import { securityHeaders } from "./middleware/security-headers";
 import { sessionMiddleware } from "./middleware/session";
 import { auth } from "./routes/auth";
 import { health } from "./routes/health";
@@ -20,6 +22,10 @@ export type CreateAppOptions = {
   authRateLimit?: RateLimitConfig | false;
   /** How often to delete expired pastes; false disables the sweep (reads still check expiry). */
   sweepIntervalMs?: number | false;
+  /** Send HSTS and upgrade-insecure-requests. On in production (HTTPS). */
+  hsts?: boolean;
+  /** Built web app to serve (apps/web/dist). Unset in dev, where Vite serves it. */
+  webDist?: string;
 };
 
 export function createApp(
@@ -28,11 +34,14 @@ export function createApp(
     log = true,
     authRateLimit = DEFAULT_AUTH_RATE_LIMIT,
     sweepIntervalMs = 60_000,
+    hsts = false,
+    webDist,
   }: CreateAppOptions = {},
 ) {
   const app = new Hono<AppEnv>();
   const authLimiter = authRateLimit ? createRateLimiter(authRateLimit) : null;
   if (log) app.use(logger());
+  app.use(securityHeaders({ hsts }));
   app.use(async (c, next) => {
     c.set("deps", deps);
     await next();
@@ -52,6 +61,7 @@ export function createApp(
   app.route("/api/me", me);
   app.route("/api/pastes", pastes);
   app.route("/raw", raw);
+  if (webDist) app.use(serveWebApp(webDist));
   app.onError(errorHandler);
   app.notFound(notFoundHandler);
   return app;

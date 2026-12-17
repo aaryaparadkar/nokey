@@ -1,22 +1,12 @@
 import { LANGUAGES, type PasteResponse } from "@nokey/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { CodeView } from "@/components/code-view";
+import { DeletePasteDialog } from "@/components/delete-paste-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/sodium/ui/alert";
 import { Button, buttonVariants } from "@/components/sodium/ui/button";
 import { CopyButton } from "@/components/sodium/ui/copy-button";
-import {
-  Dialog,
-  DialogAction,
-  DialogBody,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/sodium/ui/dialog";
 import {
   Empty,
   EmptyContent,
@@ -34,7 +24,6 @@ import {
   FrameTitle,
 } from "@/components/sodium/ui/frame";
 import { Tag } from "@/components/sodium/ui/tag";
-import { toast } from "@/components/sodium/ui/toast";
 import { type ApiError, api } from "@/lib/api";
 import { queryKeys } from "@/lib/query";
 
@@ -229,39 +218,17 @@ function PasteView({
 function DeletePaste({ id }: { id: string }) {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
-  const qc = useQueryClient();
   return (
     <>
       <Button variant="secondary" onClick={() => setOpen(true)}>
         Delete paste
       </Button>
-      <Dialog role="alertdialog" open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete paste</DialogTitle>
-          </DialogHeader>
-          <DialogBody>
-            <DialogDescription>
-              This removes it for everyone with the link. It can't be undone.
-            </DialogDescription>
-          </DialogBody>
-          <DialogFooter>
-            <DialogClose>Keep paste</DialogClose>
-            <DialogAction
-              variant="destructive"
-              onAction={async () => {
-                await api.deletePaste(id);
-                qc.removeQueries({ queryKey: queryKeys.paste(id) });
-                qc.invalidateQueries({ queryKey: queryKeys.myPastes });
-                toast.success("Paste deleted");
-                navigate("/new", { replace: true });
-              }}
-            >
-              Delete paste
-            </DialogAction>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <DeletePasteDialog
+        id={id}
+        open={open}
+        onOpenChange={setOpen}
+        onDeleted={() => navigate("/me", { replace: true })}
+      />
     </>
   );
 }

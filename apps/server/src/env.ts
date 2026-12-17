@@ -11,6 +11,8 @@ const schema = z
     ORIGIN: z.url().default("http://localhost:5173"),
     SESSION_SECRET: z.string().min(32).default(DEV_SECRET),
     DATABASE_PATH: z.string().min(1).default("./data/nokey.db"),
+    /** Built web app to serve, e.g. ../web/dist. Unset in dev (Vite serves it). */
+    WEB_DIST: z.string().min(1).optional(),
     TRUST_PROXY: z
       .enum(["true", "false", "1", "0"])
       .default("false")

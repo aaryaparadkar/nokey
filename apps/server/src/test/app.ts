@@ -8,7 +8,9 @@ export const TEST_ORIGIN = "http://localhost:5173";
 export function createTestApp({
   trustProxy = false,
   authRateLimit = false,
-}: { trustProxy?: boolean } & Pick<CreateAppOptions, "authRateLimit"> = {}) {
+  hsts = false,
+  webDist,
+}: { trustProxy?: boolean } & Pick<CreateAppOptions, "authRateLimit" | "hsts" | "webDist"> = {}) {
   const db = createTestDb();
   const app = createApp(
     {
@@ -18,7 +20,7 @@ export function createTestApp({
       sessionSecret: "test-secret-test-secret-test-secret",
       trustProxy,
     },
-    { log: false, authRateLimit, sweepIntervalMs: false },
+    { log: false, authRateLimit, sweepIntervalMs: false, hsts, webDist },
   );
 
   const jar = new Map<string, string>();
