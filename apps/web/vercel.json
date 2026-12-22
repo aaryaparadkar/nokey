@@ -6,11 +6,11 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://RENDER_HOST/api/:path*"
+      "destination": "https://nokey-api.onrender.com/api/:path*"
     },
     {
       "source": "/raw/:path*",
-      "destination": "https://RENDER_HOST/raw/:path*"
+      "destination": "https://nokey-api.onrender.com/raw/:path*"
     },
     {
       "source": "/(.*)",
