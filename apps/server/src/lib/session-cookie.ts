@@ -32,9 +32,13 @@ export async function writeSessionCookie(
 }
 
 /** Create a session for `userId` and set the cookie. */
-export async function startSession(c: Context<AppEnv>, userId: string) {
+export async function startSession(
+  c: Context<AppEnv>,
+  userId: string,
+  via: "passkey" | "recovery" = "passkey",
+) {
   const { db } = c.get("deps");
-  const { token } = createSession(db, userId, { userAgent: c.req.header("user-agent") });
+  const { token } = createSession(db, userId, { userAgent: c.req.header("user-agent"), via });
   await writeSessionCookie(c, token);
 }
 
@@ -42,5 +46,11 @@ export async function endSession(c: Context<AppEnv>) {
   const { db, secureCookies } = c.get("deps");
   const token = await readSessionToken(c);
   if (token) revokeSession(db, token);
+  deleteCookie(c, sessionCookieName(secureCookies), cookieOpts(secureCookies));
+}
+
+/** Clear the session cookie without touching the DB (the session is already gone). */
+export function clearSessionCookie(c: Context<AppEnv>) {
+  const { secureCookies } = c.get("deps");
   deleteCookie(c, sessionCookieName(secureCookies), cookieOpts(secureCookies));
 }

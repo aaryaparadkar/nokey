@@ -131,12 +131,17 @@ export function LoginPage() {
           </Button>
         </FrameBody>
         <FrameFooter>
-          <p className="type-body-sm text-text-2">
-            New here?{" "}
-            <Link to="/register" className="text-text-1 underline underline-offset-4">
-              Create an account
+          <div className="flex w-full flex-wrap justify-between gap-2 type-body-sm text-text-2">
+            <Link to="/recover" className="underline underline-offset-4 hover:text-text-1">
+              Use a recovery code
             </Link>
-          </p>
+            <p>
+              New here?{" "}
+              <Link to="/register" className="text-text-1 underline underline-offset-4">
+                Create an account
+              </Link>
+            </p>
+          </div>
         </FrameFooter>
       </Frame>
     </div>

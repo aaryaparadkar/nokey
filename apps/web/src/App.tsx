@@ -7,6 +7,7 @@ import { MyPastesPage } from "@/pages/my-pastes";
 import { NewPastePage } from "@/pages/new-paste";
 import { NotFoundPage } from "@/pages/not-found";
 import { PastePage } from "@/pages/paste";
+import { RecoverPage } from "@/pages/recover";
 import { RegisterPage } from "@/pages/register";
 
 export function App() {
@@ -17,6 +18,7 @@ export function App() {
         <Route path="new" element={<NewPastePage />} />
         <Route path="p/:id" element={<PastePage />} />
         <Route path="login" element={<LoginPage />} />
+        <Route path="recover" element={<RecoverPage />} />
         <Route path="register" element={<RegisterPage />} />
         <Route path="account" element={<AccountPage />} />
         <Route path="me" element={<MyPastesPage />} />

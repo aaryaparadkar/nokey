@@ -2,6 +2,7 @@ import {
   LoginVerifyRequest,
   type LoginVerifyResponse,
   type OkResponse,
+  RecoverRequest,
   RegisterOptionsRequest,
   RegisterVerifyRequest,
   type RegisterVerifyResponse,
@@ -11,6 +12,8 @@ import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
 import type { AppEnv } from "../context";
+import { consumeRecoveryCode } from "../db/repos/recovery-codes";
+import { getUserById } from "../db/repos/users";
 import { endSession, startSession } from "../lib/session-cookie";
 import { validate } from "../lib/validate";
 import { beginAuthentication, finishAuthentication } from "../webauthn/authentication";
@@ -96,6 +99,19 @@ export const auth = new Hono<AppEnv>()
     return c.json<LoginVerifyResponse>({
       user: { id: result.user.id, handle: result.user.handle },
     });
+  })
+  /**
+   * Lost every passkey: sign in with a one-time recovery code. The session is
+   * marked via=recovery so the app can push the user to add a new passkey.
+   * Rate-limited with the rest of /api/auth.
+   */
+  .post("/recover", validate("json", RecoverRequest), async (c) => {
+    const { db } = c.get("deps");
+    const userId = consumeRecoveryCode(db, c.req.valid("json").code);
+    const user = userId ? getUserById(db, userId) : undefined;
+    if (!user) throw new HTTPException(401, { message: "That recovery code didn't work" });
+    await startSession(c, user.id, "recovery");
+    return c.json<LoginVerifyResponse>({ user: { id: user.id, handle: user.handle } });
   })
   .post("/logout", async (c) => {
     await endSession(c);

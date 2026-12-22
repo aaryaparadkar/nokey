@@ -1,7 +1,10 @@
 import type { Passkey } from "@nokey/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Navigate } from "react-router";
+import { Navigate, useSearchParams } from "react-router";
+import { DeleteAccountSection } from "@/components/account/delete-account-section";
+import { RecoveryCodesSection } from "@/components/account/recovery-codes-section";
+import { SessionsSection } from "@/components/account/sessions-section";
 import { Edit, Icon, TrashCan } from "@/components/sodium/icon";
 import { Alert, AlertDescription, AlertTitle } from "@/components/sodium/ui/alert";
 import { Button } from "@/components/sodium/ui/button";
@@ -51,15 +54,22 @@ export function AccountPage() {
   const { user, isLoading } = useSession();
   if (!isLoading && !user) return <Navigate to="/login?next=/account" replace />;
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <h1 className="type-title">Account</h1>
-      <PasskeysSection />
+      <div className="space-y-4">
+        <PasskeysSection />
+      </div>
+      <RecoveryCodesSection />
+      <SessionsSection />
+      <DeleteAccountSection handle={user?.handle ?? null} />
     </div>
   );
 }
 
 function PasskeysSection() {
   const qc = useQueryClient();
+  const [params, setParams] = useSearchParams();
+  const recovered = params.get("recovered") === "1";
   const [renaming, setRenaming] = useState<Passkey | null>(null);
   const [deleting, setDeleting] = useState<Passkey | null>(null);
 
@@ -76,18 +86,28 @@ function PasskeysSection() {
       qc.invalidateQueries({ queryKey: queryKeys.passkeys });
       toast.success(`Added ${passkeyName(p)}`);
       setRenaming(p); // offer a name while they remember which device it was
+      if (recovered) setParams({}, { replace: true });
     },
   });
 
   return (
     <>
+      {recovered && (
+        <Alert status="warn">
+          <AlertTitle>You signed in with a recovery code</AlertTitle>
+          <AlertDescription>
+            Add a new passkey now so you're not relying on codes. Then delete any passkey you've
+            lost and check your recovery codes.
+          </AlertDescription>
+        </Alert>
+      )}
       {add.error && add.error.kind !== "cancelled" && (
         <Alert status="fail">
           <AlertTitle>Could not add a passkey</AlertTitle>
           <AlertDescription>{add.error.message}</AlertDescription>
         </Alert>
       )}
-      {query.data && onlyOne && (
+      {query.data && onlyOne && !recovered && (
         <Alert status="warn" announce={false}>
           <AlertTitle>You have one passkey</AlertTitle>
           <AlertDescription>

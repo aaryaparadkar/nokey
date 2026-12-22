@@ -19,4 +19,6 @@ export const queryKeys = {
   paste: (id: string) => ["paste", id] as const,
   myPastes: ["my-pastes"] as const,
   passkeys: ["passkeys"] as const,
+  recoveryCodes: ["recovery-codes"] as const,
+  sessions: ["sessions"] as const,
 };

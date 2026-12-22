@@ -1,11 +1,13 @@
-import { and, eq, gt, lt } from "drizzle-orm";
+import { and, desc, eq, gt, lt, ne } from "drizzle-orm";
 import { randomId } from "../../lib/ids";
 import type { Db } from "../client";
-import { sessions, users } from "../schema";
+import { type Session, sessions, users } from "../schema";
 
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 /** Extend a session when it is used and has less than this much life left. */
 const RENEW_THRESHOLD_MS = SESSION_TTL_MS / 2;
+/** Refresh lastSeenAt at most this often. */
+const LAST_SEEN_RESOLUTION_MS = 5 * 60 * 1000;
 
 /**
  * Only a SHA-256 hash of the token is stored, so a leaked database can't be
@@ -17,7 +19,11 @@ export const hashToken = (token: string) =>
 export function createSession(
   db: Db,
   userId: string,
-  { userAgent = null, now = Date.now() }: { userAgent?: string | null; now?: number } = {},
+  {
+    userAgent = null,
+    via = "passkey",
+    now = Date.now(),
+  }: { userAgent?: string | null; via?: Session["via"]; now?: number } = {},
 ) {
   const token = randomId(32);
   const session = db
@@ -26,6 +32,8 @@ export function createSession(
       id: hashToken(token),
       userId,
       userAgent: userAgent?.slice(0, 256) ?? null,
+      via,
+      lastSeenAt: new Date(now),
       expiresAt: new Date(now + SESSION_TTL_MS),
     })
     .returning()
@@ -43,14 +51,15 @@ export function validateSession(db: Db, token: string, { now = Date.now() } = {}
     .get();
   if (!row) return undefined;
 
-  let renewed = false;
-  if (row.session.expiresAt.getTime() - now < RENEW_THRESHOLD_MS) {
-    row.session.expiresAt = new Date(now + SESSION_TTL_MS);
+  const renewed = row.session.expiresAt.getTime() - now < RENEW_THRESHOLD_MS;
+  const stale = now - (row.session.lastSeenAt?.getTime() ?? 0) > LAST_SEEN_RESOLUTION_MS;
+  if (renewed || stale) {
+    if (renewed) row.session.expiresAt = new Date(now + SESSION_TTL_MS);
+    row.session.lastSeenAt = new Date(now);
     db.update(sessions)
-      .set({ expiresAt: row.session.expiresAt })
+      .set({ expiresAt: row.session.expiresAt, lastSeenAt: row.session.lastSeenAt })
       .where(eq(sessions.id, row.session.id))
       .run();
-    renewed = true;
   }
   return { ...row, renewed };
 }
@@ -66,5 +75,32 @@ export function sweepExpiredSessions(db: Db, { now = Date.now() } = {}) {
     .delete(sessions)
     .where(lt(sessions.expiresAt, new Date(now)))
     .returning()
+    .all().length;
+}
+
+export function listSessionsForUser(db: Db, userId: string, { now = Date.now() } = {}) {
+  return db
+    .select()
+    .from(sessions)
+    .where(and(eq(sessions.userId, userId), gt(sessions.expiresAt, new Date(now))))
+    .orderBy(desc(sessions.lastSeenAt), desc(sessions.createdAt))
+    .all();
+}
+
+/** Revoke one of the user's sessions by its (hashed) id. False if it isn't theirs. */
+export function revokeSessionById(db: Db, userId: string, id: string) {
+  return !!db
+    .delete(sessions)
+    .where(and(eq(sessions.id, id), eq(sessions.userId, userId)))
+    .returning({ id: sessions.id })
+    .get();
+}
+
+/** Sign out everywhere else. Returns how many sessions ended. */
+export function revokeOtherSessions(db: Db, userId: string, keepId: string) {
+  return db
+    .delete(sessions)
+    .where(and(eq(sessions.userId, userId), ne(sessions.id, keepId)))
+    .returning({ id: sessions.id })
     .all().length;
 }

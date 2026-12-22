@@ -54,10 +54,31 @@ export const sessions = sqliteTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     userAgent: text("user_agent"),
+    /** How this session signed in: a recovery-code session should add a passkey. */
+    via: text("via", { enum: ["passkey", "recovery"] })
+      .notNull()
+      .default("passkey"),
     createdAt: createdAt(),
+    /** Updated at most every few minutes, so reads don't write on every request. */
+    lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }),
     expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
   },
   (t) => [index("sessions_user_id_idx").on(t.userId)],
+);
+
+/** One-time recovery codes. Only a SHA-256 hash is stored; usedAt marks a spent code. */
+export const recoveryCodes = sqliteTable(
+  "recovery_codes",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    codeHash: text("code_hash").notNull().unique(),
+    createdAt: createdAt(),
+    usedAt: integer("used_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [index("recovery_codes_user_id_idx").on(t.userId)],
 );
 
 export const pastes = sqliteTable(
@@ -86,4 +107,5 @@ export type NewCredential = typeof credentials.$inferInsert;
 export type Challenge = typeof challenges.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
 export type Paste = typeof pastes.$inferSelect;
+export type RecoveryCode = typeof recoveryCodes.$inferSelect;
 export type NewPaste = typeof pastes.$inferInsert;

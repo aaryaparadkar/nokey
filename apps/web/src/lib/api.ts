@@ -13,11 +13,16 @@ import {
   PasskeyResponse,
   PasskeysResponse,
   PasteResponse,
+  type RecoverRequest,
+  RecoveryCodesResponse,
+  RecoveryCodesStatus,
   type RegisterOptionsRequest,
   type RegisterVerifyRequest,
   RegisterVerifyResponse,
   type RenamePasskeyRequest,
   RequestOptionsJSON,
+  RevokeOthersResponse,
+  SessionsResponse,
 } from "@nokey/shared";
 import type { z } from "zod";
 
@@ -99,6 +104,19 @@ export const api = {
     request(`/api/pastes/${encodeURIComponent(id)}/open`, PasteResponse, { method: "POST" }),
   deletePaste: (id: string) =>
     request(`/api/pastes/${encodeURIComponent(id)}`, OkResponse, { method: "DELETE" }),
+  recover: (body: RecoverRequest) =>
+    request("/api/auth/recover", LoginVerifyResponse, { method: "POST", body }),
+  recoveryStatus: (signal?: AbortSignal) =>
+    request("/api/me/recovery-codes", RecoveryCodesStatus, { signal }),
+  generateRecoveryCodes: () =>
+    request("/api/me/recovery-codes", RecoveryCodesResponse, { method: "POST" }),
+  sessions: (signal?: AbortSignal) => request("/api/me/sessions", SessionsResponse, { signal }),
+  revokeSession: (id: string) =>
+    request(`/api/me/sessions/${encodeURIComponent(id)}`, OkResponse, { method: "DELETE" }),
+  revokeOtherSessions: () =>
+    request("/api/me/sessions/revoke-others", RevokeOthersResponse, { method: "POST" }),
+  deleteAccount: () =>
+    request("/api/me", OkResponse, { method: "DELETE", body: { confirm: true } }),
   passkeys: (signal?: AbortSignal) => request("/api/me/passkeys", PasskeysResponse, { signal }),
   addPasskeyOptions: () =>
     request("/api/me/passkeys/options", CreationOptionsJSON, { method: "POST" }),

@@ -8,6 +8,7 @@ import { errorHandler, notFoundHandler } from "./middleware/error";
 import { createRateLimiter, type RateLimitConfig } from "./middleware/rate-limit";
 import { securityHeaders } from "./middleware/security-headers";
 import { sessionMiddleware } from "./middleware/session";
+import { deleteAccount, recoveryCodes, sessionsRoutes } from "./routes/account";
 import { auth } from "./routes/auth";
 import { health } from "./routes/health";
 import { me } from "./routes/me";
@@ -60,7 +61,10 @@ export function createApp(
   app.route("/api/auth", auth);
   app.route("/api/me/pastes", myPastes);
   app.route("/api/me/passkeys", passkeys);
+  app.route("/api/me/recovery-codes", recoveryCodes);
+  app.route("/api/me/sessions", sessionsRoutes);
   app.route("/api/me", me);
+  app.route("/api/me", deleteAccount);
   app.route("/api/pastes", pastes);
   app.route("/raw", raw);
   if (webDist) app.use(serveWebApp(webDist));
