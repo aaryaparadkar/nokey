@@ -39,7 +39,7 @@ export function Layout() {
       <footer className="border-t border-line">
         <div className="type-caption mx-auto flex h-12 max-w-256 items-center justify-between px-4 text-text-2">
           <span>No passwords. No emails. Just passkeys.</span>
-          <a href="https://github.com" className="hover:text-text-1">
+          <a href="https://github.com/aaryaparadkar/nokey" className="hover:text-text-1">
             Source
           </a>
         </div>
