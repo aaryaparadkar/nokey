@@ -1,5 +1,7 @@
 import {
   type ExpiresIn,
+  encryptPaste,
+  generateKey,
   LANGUAGES,
   MAX_PASTE_BYTES,
   type PasteResponse,
@@ -97,27 +99,39 @@ export function NewPastePage() {
   const [visibility, setVisibility] = useState<Visibility>("unlisted");
   const [expiresIn, setExpiresIn] = useState<ExpiresIn>("1w");
   const [burnAfterRead, setBurnAfterRead] = useState(false);
+  const [encrypt, setEncrypt] = useState(false);
 
   const bytes = encoder.encode(content).byteLength;
   const tooBig = bytes > MAX_PASTE_BYTES;
   const effectiveVisibility = !user && visibility === "private" ? "unlisted" : visibility;
 
-  const create = useMutation<PasteResponse, ApiError>({
-    mutationFn: () =>
-      api.createPaste({
-        title: title.trim() || undefined,
-        content,
-        language,
-        visibility: effectiveVisibility,
-        expiresIn,
-        burnAfterRead,
-      }),
-    onSuccess: (paste) => {
+  const create = useMutation<{ paste: PasteResponse; key?: string }, ApiError>({
+    mutationFn: async () => {
+      const common = { visibility: effectiveVisibility, expiresIn, burnAfterRead };
+      if (!encrypt) {
+        const paste = await api.createPaste({
+          ...common,
+          title: title.trim() || undefined,
+          content,
+          language,
+        });
+        return { paste };
+      }
+      // The key never leaves this tab except in the link's #fragment.
+      const key = generateKey();
+      const sealed = await encryptPaste(
+        { title: title.trim() || undefined, content, language },
+        key,
+      );
+      const paste = await api.createPaste({ ...common, content: sealed, encrypted: true });
+      return { paste, key };
+    },
+    onSuccess: ({ paste, key }) => {
       qc.invalidateQueries({ queryKey: queryKeys.myPastes });
       // Seed the view so a burn paste isn't fetched (and the creator sees it once).
       qc.setQueryData(queryKeys.paste(paste.id), paste);
       toast.success("Paste created");
-      navigate(`/p/${paste.id}`, { state: { created: true } });
+      navigate(`/p/${paste.id}${key ? `#${key}` : ""}`, { state: { created: true } });
     },
   });
 
@@ -176,10 +190,23 @@ export function NewPastePage() {
               items={EXPIRY_LABELS}
             />
           </div>
-          <Label className="flex items-center gap-2">
-            <Checkbox checked={burnAfterRead} onCheckedChange={setBurnAfterRead} />
-            <span className="type-body-sm text-text-1">Burn after reading</span>
-          </Label>
+          <div className="flex flex-wrap gap-x-6 gap-y-3">
+            <Label className="flex items-center gap-2">
+              <Checkbox checked={burnAfterRead} onCheckedChange={setBurnAfterRead} />
+              <span className="type-body-sm text-text-1">Burn after reading</span>
+            </Label>
+            <Label className="flex items-center gap-2">
+              <Checkbox checked={encrypt} onCheckedChange={setEncrypt} />
+              <span className="type-body-sm text-text-1">End-to-end encrypt</span>
+            </Label>
+          </div>
+          {encrypt && (
+            <p className="type-caption text-text-2">
+              Your browser encrypts the title, content and language before upload. The key is only
+              in the link after the #, which browsers never send to a server, so nokey can't read
+              it. Lose the link and the paste can't be recovered.
+            </p>
+          )}
           {!user && (
             <p className="type-caption text-text-2">
               Signed out pastes can't be deleted later. Sign in to keep track of them.

@@ -135,20 +135,27 @@ export function MyPastesPage() {
 }
 
 function PasteRow({ paste, onDelete }: { paste: PasteSummary; onDelete: () => void }) {
-  const name = paste.title || "Untitled paste";
+  const name = paste.encrypted ? "Encrypted paste" : paste.title || "Untitled paste";
   return (
     <TableRow>
       <TableCell className="max-w-80 truncate">
         <Link to={`/p/${paste.id}`} className="hover:underline">
           {name}
         </Link>
+        {paste.encrypted && (
+          <Tag size="sm" className="ms-2">
+            E2E
+          </Tag>
+        )}
         {paste.burnAfterRead && (
           <Tag size="sm" variant="warn" className="ms-2">
             Burns
           </Tag>
         )}
       </TableCell>
-      <TableCell>{languageName(paste.language)}</TableCell>
+      <TableCell className={paste.encrypted ? "text-text-2" : undefined}>
+        {paste.encrypted ? "Hidden" : languageName(paste.language)}
+      </TableCell>
       <TableCell>
         <Tag size="sm" variant="outline">
           {paste.visibility}

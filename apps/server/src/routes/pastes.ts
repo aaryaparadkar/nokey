@@ -94,6 +94,7 @@ export const pastes = new Hono<AppEnv>()
         language: body.language,
         visibility: body.visibility,
         burnAfterRead: body.burnAfterRead,
+        encrypted: body.encrypted,
         expiresAt: ttl === null ? null : new Date(Date.now() + ttl),
       });
       return c.json(toResponse(paste, user, paste.content), 201);

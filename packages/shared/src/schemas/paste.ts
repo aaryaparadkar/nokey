@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { E2E_CONTENT } from "../e2e";
 
 /** Max paste body, measured in UTF-8 bytes (not JS string length). */
 export const MAX_PASTE_BYTES = 512 * 1024;
@@ -57,19 +58,51 @@ export const LANGUAGES = {
   zig: "Zig",
 } as const;
 
-export const CreatePasteRequest = z.object({
-  title: z.string().trim().max(200).optional(),
-  content: z
-    .string()
-    .min(1, "Paste is empty")
-    .refine((s) => new TextEncoder().encode(s).byteLength <= MAX_PASTE_BYTES, {
-      message: `Paste is larger than ${MAX_PASTE_BYTES / 1024} KB`,
-    }),
-  language: Language.default("plaintext"),
-  visibility: Visibility.default("unlisted"),
-  expiresIn: ExpiresIn.default("never"),
-  burnAfterRead: z.boolean().default(false),
-});
+/** Base64url of the encrypted JSON, IV and tag: about 4/3 of the plaintext. */
+export const MAX_ENCRYPTED_BYTES = Math.ceil((MAX_PASTE_BYTES + 1024) * (4 / 3)) + 64;
+
+const byteLength = (s: string) => new TextEncoder().encode(s).byteLength;
+
+export const CreatePasteRequest = z
+  .object({
+    title: z.string().trim().max(200).optional(),
+    content: z.string().min(1, "Paste is empty"),
+    language: Language.default("plaintext"),
+    visibility: Visibility.default("unlisted"),
+    expiresIn: ExpiresIn.default("never"),
+    burnAfterRead: z.boolean().default(false),
+    /** Content is ciphertext from encryptPaste; title and language live inside it. */
+    encrypted: z.boolean().default(false),
+  })
+  .superRefine((p, ctx) => {
+    if (!p.encrypted) {
+      if (byteLength(p.content) > MAX_PASTE_BYTES) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["content"],
+          message: `Paste is larger than ${MAX_PASTE_BYTES / 1024} KB`,
+        });
+      }
+      return;
+    }
+    if (!E2E_CONTENT.test(p.content) || p.content.length > MAX_ENCRYPTED_BYTES) {
+      ctx.addIssue({ code: "custom", path: ["content"], message: "Invalid encrypted content" });
+    }
+    if (p.title) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["title"],
+        message: "Encrypted pastes keep their title inside the ciphertext",
+      });
+    }
+    if (p.language !== "plaintext") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["language"],
+        message: "Encrypted pastes keep their language inside the ciphertext",
+      });
+    }
+  });
 export type CreatePasteRequest = z.input<typeof CreatePasteRequest>;
 
 /** Listing shape: everything but the content. */

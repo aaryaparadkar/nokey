@@ -334,3 +334,28 @@ describe("burn after read", () => {
     expect(getPasteById(t.db, p.id)).toBeDefined();
   });
 });
+
+describe("end-to-end encrypted pastes", () => {
+  test("stores and returns only ciphertext; raw serves it as-is", async () => {
+    const { encryptPaste, generateKey } = await import("@nokey/shared");
+    const content = await encryptPaste(
+      { title: "hidden", content: "secret", language: "go" },
+      generateKey(),
+    );
+    const res = await t.req("POST", "/api/pastes", { body: { content, encrypted: true } });
+    expect(res.status).toBe(201);
+    const p = (await res.json()) as PasteResponse;
+    expect(p).toMatchObject({ encrypted: true, title: null, language: "plaintext", content });
+    expect(getPasteById(t.db, p.id)?.content).toBe(content);
+    const got = (await (await t.req("GET", `/api/pastes/${p.id}`)).json()) as PasteResponse;
+    expect(got.content).toBe(content);
+    expect(await (await t.req("GET", `/raw/${p.id}`)).text()).toBe(content);
+  });
+
+  test("rejects plaintext claiming to be encrypted", async () => {
+    const res = await t.req("POST", "/api/pastes", {
+      body: { content: "not ciphertext", encrypted: true },
+    });
+    expect(res.status).toBe(400);
+  });
+});

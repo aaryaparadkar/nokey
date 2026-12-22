@@ -1,6 +1,6 @@
-import { LANGUAGES, type PasteResponse } from "@nokey/shared";
+import { decryptPaste, E2EError, LANGUAGES, type PasteResponse } from "@nokey/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { CodeView } from "@/components/code-view";
 import { DeletePasteDialog } from "@/components/delete-paste-dialog";
@@ -77,12 +77,78 @@ export function PastePage() {
   if (paste.content === null) {
     return <SealedPaste paste={paste} onOpen={() => open.mutate()} opening={open.isPending} />;
   }
+  const props = {
+    burned: !!revealed && paste.burnAfterRead && !paste.isOwner,
+    justCreated,
+  };
+  if (paste.encrypted) {
+    return (
+      <EncryptedPaste paste={paste as OpenPaste} keyText={location.hash.slice(1)} {...props} />
+    );
+  }
+  return <PasteView paste={paste as OpenPaste} {...props} />;
+}
+
+type OpenPaste = PasteResponse & { content: string };
+
+/** Decrypts in the browser with the key from the #fragment; the server never had it. */
+function EncryptedPaste({
+  paste,
+  keyText,
+  ...props
+}: {
+  paste: OpenPaste;
+  keyText: string;
+  burned: boolean;
+  justCreated: boolean;
+}) {
+  const [state, setState] = useState<
+    | { status: "pending" }
+    | { status: "ok"; paste: OpenPaste }
+    | { status: "error"; message: string }
+  >({ status: "pending" });
+
+  useEffect(() => {
+    if (!keyText) {
+      setState({ status: "error", message: "missing" });
+      return;
+    }
+    let live = true;
+    decryptPaste(paste.content, keyText).then(
+      (d) => live && setState({ status: "ok", paste: { ...paste, ...d, title: d.title ?? null } }),
+      (e: unknown) =>
+        live &&
+        setState({
+          status: "error",
+          message: e instanceof E2EError ? e.message : "This paste could not be decrypted",
+        }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [paste, keyText]);
+
+  if (state.status === "pending") return <p className="type-body-sm text-text-2">Decrypting</p>;
+  if (state.status === "ok") return <PasteView paste={state.paste} keyText={keyText} {...props} />;
   return (
-    <PasteView
-      paste={paste as PasteResponse & { content: string }}
-      burned={!!revealed && paste.burnAfterRead && !paste.isOwner}
-      justCreated={justCreated}
-    />
+    <div className="mx-auto max-w-120 space-y-4 py-8">
+      <h1 className="type-title">Encrypted paste</h1>
+      <Alert status="fail">
+        <AlertTitle>
+          {state.message === "missing" ? "The key is missing from the link" : "Could not decrypt"}
+        </AlertTitle>
+        <AlertDescription>
+          {state.message === "missing"
+            ? "This paste is end-to-end encrypted. Its key is the part of the link after the #, and nokey never sees it. Open the full link you were given."
+            : `${state.message}. Check that you have the whole link, including everything after the #.`}
+        </AlertDescription>
+      </Alert>
+      {props.burned && (
+        <p className="type-body-sm text-text-2">
+          It was a burn-after-reading paste, so it's gone from the server now.
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -116,7 +182,9 @@ function SealedPaste({
 }) {
   return (
     <div className="mx-auto max-w-120 space-y-4 py-8">
-      <h1 className="type-title">{paste.title || "Untitled paste"}</h1>
+      <h1 className="type-title">
+        {paste.encrypted ? "Encrypted paste" : paste.title || "Untitled paste"}
+      </h1>
       <Frame aria-label="Self-destructing paste">
         <FrameHeader>
           <FrameTitle>This paste will self-destruct</FrameTitle>
@@ -141,12 +209,15 @@ function PasteView({
   paste,
   burned,
   justCreated,
+  keyText,
 }: {
-  paste: PasteResponse & { content: string };
+  paste: OpenPaste;
   burned: boolean;
   justCreated: boolean;
+  /** Set for encrypted pastes: the shareable link must carry it. */
+  keyText?: string;
 }) {
-  const link = `${location.origin}/p/${paste.id}`;
+  const link = `${location.origin}/p/${paste.id}${keyText ? `#${keyText}` : ""}`;
   const lines = paste.content.split("\n").length;
   return (
     <div className="space-y-4">
@@ -175,11 +246,12 @@ function PasteView({
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <Tag>{languageName(paste.language)}</Tag>
             <Tag variant="outline">{paste.visibility}</Tag>
+            {paste.encrypted && <Tag>End-to-end encrypted</Tag>}
             {paste.burnAfterRead && <Tag variant="warn">Burn after reading</Tag>}
           </div>
           <FrameActions>
             <CopyButton value={paste.content} label="paste content" showLabel />
-            {!burned && (
+            {!burned && !paste.encrypted && (
               <a
                 href={`/raw/${paste.id}`}
                 className={buttonVariants({ variant: "ghost", size: "sm" })}
