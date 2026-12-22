@@ -2,6 +2,7 @@ import type { Passkey } from "@nokey/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Navigate, useSearchParams } from "react-router";
+import { ApiTokensSection } from "@/components/account/api-tokens-section";
 import { DeleteAccountSection } from "@/components/account/delete-account-section";
 import { RecoveryCodesSection } from "@/components/account/recovery-codes-section";
 import { SessionsSection } from "@/components/account/sessions-section";
@@ -61,6 +62,7 @@ export function AccountPage() {
       </div>
       <RecoveryCodesSection />
       <SessionsSection />
+      <ApiTokensSection />
       <DeleteAccountSection handle={user?.handle ?? null} />
     </div>
   );

@@ -21,4 +21,5 @@ export const queryKeys = {
   passkeys: ["passkeys"] as const,
   recoveryCodes: ["recovery-codes"] as const,
   sessions: ["sessions"] as const,
+  apiTokens: ["api-tokens"] as const,
 };

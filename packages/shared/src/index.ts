@@ -1,6 +1,7 @@
 export * from "./aaguid";
 export * from "./e2e";
 export * from "./schemas/account";
+export * from "./schemas/api-token";
 export * from "./schemas/auth";
 export * from "./schemas/error";
 export * from "./schemas/health";

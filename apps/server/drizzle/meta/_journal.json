@@ -15,6 +15,13 @@
       "when": 1797920816084,
       "tag": "0001_recovery_and_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797935902382,
+      "tag": "0002_api_tokens",
+      "breakpoints": true
     }
   ]
 }

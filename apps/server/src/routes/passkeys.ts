@@ -18,7 +18,7 @@ import {
 } from "../db/repos/credentials";
 import type { Credential } from "../db/schema";
 import { validate } from "../lib/validate";
-import { requireAuth } from "../middleware/session";
+import { requireSession } from "../middleware/session";
 import { providerName } from "../webauthn/aaguid";
 import { CHALLENGE_TTL_MS, consumeChallenge } from "../webauthn/challenges";
 import { beginAddPasskey, finishAddPasskey } from "../webauthn/registration";
@@ -37,11 +37,11 @@ const toPasskey = (c: Credential): Passkey => ({
   lastUsedAt: c.lastUsedAt?.toISOString() ?? null,
 });
 
-// biome-ignore lint/style/noNonNullAssertion: every route below runs after requireAuth
+// biome-ignore lint/style/noNonNullAssertion: every route below runs after requireSession
 const me = (c: { get: (k: "user") => AppEnv["Variables"]["user"] }) => c.get("user")!;
 
 export const passkeys = new Hono<AppEnv>()
-  .use(requireAuth)
+  .use(requireSession)
   .get("/", (c) => {
     const rows = listCredentialsForUser(c.get("deps").db, me(c).id);
     return c.json<PasskeysResponse>({ passkeys: rows.map(toPasskey) });

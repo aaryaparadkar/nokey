@@ -1,5 +1,5 @@
 import type { Db } from "./db/client";
-import type { Session, User } from "./db/schema";
+import type { ApiToken, Session, User } from "./db/schema";
 import type { RelyingParty } from "./webauthn/config";
 
 export type AppDeps = {
@@ -18,5 +18,7 @@ export type AppEnv = {
     deps: AppDeps;
     user: User | null;
     session: Session | null;
+    /** Set when the request authenticated with an API token rather than a cookie. */
+    apiToken: ApiToken | null;
   };
 };

@@ -16,7 +16,7 @@ import { listSessionsForUser, revokeOtherSessions, revokeSessionById } from "../
 import { type Session, users } from "../db/schema";
 import { clearSessionCookie } from "../lib/session-cookie";
 import { validate } from "../lib/validate";
-import { requireAuth } from "../middleware/session";
+import { requireSession } from "../middleware/session";
 
 const auth = (c: Context<AppEnv>) => {
   const user = c.get("user");
@@ -35,7 +35,7 @@ const toSessionInfo = (s: Session, currentId: string): SessionInfo => ({
 });
 
 export const recoveryCodes = new Hono<AppEnv>()
-  .use(requireAuth)
+  .use(requireSession)
   .get("/", (c) => {
     const { user, db } = auth(c);
     const s = recoveryCodeStatus(db, user.id);
@@ -49,7 +49,7 @@ export const recoveryCodes = new Hono<AppEnv>()
   });
 
 export const sessionsRoutes = new Hono<AppEnv>()
-  .use(requireAuth)
+  .use(requireSession)
   .get("/", (c) => {
     const { user, session, db } = auth(c);
     const rows = listSessionsForUser(db, user.id);
@@ -72,7 +72,7 @@ export const sessionsRoutes = new Hono<AppEnv>()
 /** Delete the account. Passkeys, sessions, recovery codes and pastes cascade with it. */
 export const deleteAccount = new Hono<AppEnv>().delete(
   "/",
-  requireAuth,
+  requireSession,
   validate("json", DeleteAccountRequest),
   (c) => {
     const { user, db } = auth(c);

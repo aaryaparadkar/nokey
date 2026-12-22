@@ -1,6 +1,9 @@
 import {
   type AddPasskeyVerifyRequest,
   ApiErrorBody,
+  ApiTokensResponse,
+  type CreateApiTokenRequest,
+  CreateApiTokenResponse,
   type CreatePasteRequest,
   CreationOptionsJSON,
   type ErrorCode,
@@ -129,5 +132,10 @@ export const api = {
     }),
   deletePasskey: (id: string) =>
     request(`/api/me/passkeys/${encodeURIComponent(id)}`, OkResponse, { method: "DELETE" }),
+  apiTokens: (signal?: AbortSignal) => request("/api/me/tokens", ApiTokensResponse, { signal }),
+  createApiToken: (body: CreateApiTokenRequest) =>
+    request("/api/me/tokens", CreateApiTokenResponse, { method: "POST", body }),
+  revokeApiToken: (id: string) =>
+    request(`/api/me/tokens/${encodeURIComponent(id)}`, OkResponse, { method: "DELETE" }),
   myPastes: (signal?: AbortSignal) => request("/api/me/pastes", MyPastesResponse, { signal }),
 };

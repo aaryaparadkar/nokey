@@ -1,0 +1,15 @@
+{
+  "name": "@nokey/cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "nokey": "./src/bin.ts"
+  },
+  "scripts": {
+    "build": "bun build --compile --minify src/bin.ts --outfile dist/nokey"
+  },
+  "dependencies": {
+    "@nokey/shared": "workspace:*"
+  }
+}

@@ -101,6 +101,26 @@ export const pastes = sqliteTable(
   (t) => [index("pastes_user_id_idx").on(t.userId), index("pastes_expires_at_idx").on(t.expiresAt)],
 );
 
+/**
+ * Personal API tokens for the CLI and scripts. Only a SHA-256 hash is kept;
+ * `prefix` is the first characters, so the UI can tell tokens apart.
+ */
+export const apiTokens = sqliteTable(
+  "api_tokens",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    prefix: text("prefix").notNull(),
+    createdAt: createdAt(),
+    lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [index("api_tokens_user_id_idx").on(t.userId)],
+);
+
 export type User = typeof users.$inferSelect;
 export type Credential = typeof credentials.$inferSelect;
 export type NewCredential = typeof credentials.$inferInsert;
@@ -109,3 +129,4 @@ export type Session = typeof sessions.$inferSelect;
 export type Paste = typeof pastes.$inferSelect;
 export type RecoveryCode = typeof recoveryCodes.$inferSelect;
 export type NewPaste = typeof pastes.$inferInsert;
+export type ApiToken = typeof apiTokens.$inferSelect;
