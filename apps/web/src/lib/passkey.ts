@@ -1,4 +1,10 @@
-import type { LoginVerifyRequest, PublicUser, RegisterVerifyRequest } from "@nokey/shared";
+import type {
+  AddPasskeyVerifyRequest,
+  LoginVerifyRequest,
+  Passkey,
+  PublicUser,
+  RegisterVerifyRequest,
+} from "@nokey/shared";
 import {
   browserSupportsWebAuthn,
   browserSupportsWebAuthnAutofill,
@@ -90,6 +96,33 @@ export async function registerPasskey(handle?: string): Promise<PublicUser> {
     return user;
   } catch (e) {
     throw toPasskeyError(e);
+  }
+}
+
+/** Add another passkey to the signed-in account: options → authenticator → verify. */
+export async function addPasskey(nickname?: string): Promise<Passkey> {
+  if (!supportsPasskeys()) {
+    throw new PasskeyError("Your browser doesn't support passkeys.", "unsupported");
+  }
+  try {
+    const options = await api.addPasskeyOptions();
+    const response = await startRegistration({
+      optionsJSON: options as unknown as PublicKeyCredentialCreationOptionsJSON,
+    });
+    const { passkey } = await api.addPasskeyVerify({
+      nickname,
+      response: response as unknown as AddPasskeyVerifyRequest["response"],
+    });
+    return passkey;
+  } catch (e) {
+    const err = toPasskeyError(e);
+    if (err.kind === "already_registered") {
+      throw new PasskeyError(
+        "This device or password manager already has a passkey for your account.",
+        "already_registered",
+      );
+    }
+    throw err;
   }
 }
 

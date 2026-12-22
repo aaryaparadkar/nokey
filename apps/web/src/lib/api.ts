@@ -1,4 +1,5 @@
 import {
+  type AddPasskeyVerifyRequest,
   ApiErrorBody,
   type CreatePasteRequest,
   CreationOptionsJSON,
@@ -9,10 +10,13 @@ import {
   MeResponse,
   MyPastesResponse,
   OkResponse,
+  PasskeyResponse,
+  PasskeysResponse,
   PasteResponse,
   type RegisterOptionsRequest,
   type RegisterVerifyRequest,
   RegisterVerifyResponse,
+  type RenamePasskeyRequest,
   RequestOptionsJSON,
 } from "@nokey/shared";
 import type { z } from "zod";
@@ -95,5 +99,17 @@ export const api = {
     request(`/api/pastes/${encodeURIComponent(id)}/open`, PasteResponse, { method: "POST" }),
   deletePaste: (id: string) =>
     request(`/api/pastes/${encodeURIComponent(id)}`, OkResponse, { method: "DELETE" }),
+  passkeys: (signal?: AbortSignal) => request("/api/me/passkeys", PasskeysResponse, { signal }),
+  addPasskeyOptions: () =>
+    request("/api/me/passkeys/options", CreationOptionsJSON, { method: "POST" }),
+  addPasskeyVerify: (body: AddPasskeyVerifyRequest) =>
+    request("/api/me/passkeys/verify", PasskeyResponse, { method: "POST", body }),
+  renamePasskey: (id: string, body: RenamePasskeyRequest) =>
+    request(`/api/me/passkeys/${encodeURIComponent(id)}`, PasskeyResponse, {
+      method: "PATCH",
+      body,
+    }),
+  deletePasskey: (id: string) =>
+    request(`/api/me/passkeys/${encodeURIComponent(id)}`, OkResponse, { method: "DELETE" }),
   myPastes: (signal?: AbortSignal) => request("/api/me/pastes", MyPastesResponse, { signal }),
 };
