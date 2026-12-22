@@ -17,6 +17,7 @@ import {
   WebAuthnError,
 } from "@simplewebauthn/browser";
 import { ApiError, api } from "./api";
+import { type CeremonyKind, startCeremony } from "./ceremony-log";
 
 export const supportsPasskeys = () => browserSupportsWebAuthn();
 export const hasPlatformAuthenticator = () => platformAuthenticatorIsAvailable();
@@ -79,24 +80,59 @@ export function toPasskeyError(e: unknown): PasskeyError {
   return new PasskeyError("Something went wrong with your passkey.", "unknown");
 }
 
+/**
+ * Run one ceremony in three stages (server options, browser/authenticator,
+ * server verify) and record each in the inspector's log.
+ */
+async function ceremony<O, R, T>(
+  kind: CeremonyKind,
+  label: string,
+  steps: {
+    options: () => Promise<O>;
+    browser: (options: O) => Promise<R>;
+    verify: (response: R) => Promise<T>;
+  },
+  { keepCancelled = true }: { keepCancelled?: boolean } = {},
+): Promise<T> {
+  const log = startCeremony(kind, label);
+  let stage: "options" | "browser" | "server" = "options";
+  try {
+    const options = await steps.options();
+    log.options(options);
+    stage = "browser";
+    const response = await steps.browser(options);
+    log.response(response);
+    stage = "server";
+    const result = await steps.verify(response);
+    log.done();
+    return result;
+  } catch (e) {
+    const err = toPasskeyError(e);
+    if (err.kind === "cancelled" && !keepCancelled) log.discard();
+    else log.fail(stage, err.message);
+    throw err;
+  }
+}
+
 /** Full registration ceremony: options → authenticator → verify. */
 export async function registerPasskey(handle?: string): Promise<PublicUser> {
   if (!supportsPasskeys()) {
     throw new PasskeyError("Your browser doesn't support passkeys.", "unsupported");
   }
-  try {
-    const options = await api.registerOptions(handle ? { handle } : {});
-    const response = await startRegistration({
-      optionsJSON: options as unknown as PublicKeyCredentialCreationOptionsJSON,
-    });
-    const { user } = await api.registerVerify({
-      handle,
-      response: response as unknown as RegisterVerifyRequest["response"],
-    });
-    return user;
-  } catch (e) {
-    throw toPasskeyError(e);
-  }
+  return ceremony("registration", "Create account", {
+    options: () => api.registerOptions(handle ? { handle } : {}),
+    browser: (options) =>
+      startRegistration({
+        optionsJSON: options as unknown as PublicKeyCredentialCreationOptionsJSON,
+      }),
+    verify: async (response) =>
+      (
+        await api.registerVerify({
+          handle,
+          response: response as unknown as RegisterVerifyRequest["response"],
+        })
+      ).user,
+  });
 }
 
 /** Add another passkey to the signed-in account: options → authenticator → verify. */
@@ -105,24 +141,28 @@ export async function addPasskey(nickname?: string): Promise<Passkey> {
     throw new PasskeyError("Your browser doesn't support passkeys.", "unsupported");
   }
   try {
-    const options = await api.addPasskeyOptions();
-    const response = await startRegistration({
-      optionsJSON: options as unknown as PublicKeyCredentialCreationOptionsJSON,
+    return await ceremony("registration", "Add passkey", {
+      options: api.addPasskeyOptions,
+      browser: (options) =>
+        startRegistration({
+          optionsJSON: options as unknown as PublicKeyCredentialCreationOptionsJSON,
+        }),
+      verify: async (response) =>
+        (
+          await api.addPasskeyVerify({
+            nickname,
+            response: response as unknown as AddPasskeyVerifyRequest["response"],
+          })
+        ).passkey,
     });
-    const { passkey } = await api.addPasskeyVerify({
-      nickname,
-      response: response as unknown as AddPasskeyVerifyRequest["response"],
-    });
-    return passkey;
   } catch (e) {
-    const err = toPasskeyError(e);
-    if (err.kind === "already_registered") {
+    if (e instanceof PasskeyError && e.kind === "already_registered") {
       throw new PasskeyError(
         "This device or password manager already has a passkey for your account.",
         "already_registered",
       );
     }
-    throw err;
+    throw e;
   }
 }
 
@@ -130,21 +170,27 @@ async function authenticate(useBrowserAutofill: boolean): Promise<PublicUser> {
   if (!supportsPasskeys()) {
     throw new PasskeyError("Your browser doesn't support passkeys.", "unsupported");
   }
-  try {
-    const options = await api.loginOptions();
-    // Starting any ceremony aborts the previous one, so clicking the button
-    // while an autofill request is pending simply takes over.
-    const response = await startAuthentication({
-      optionsJSON: options as unknown as PublicKeyCredentialRequestOptionsJSON,
-      useBrowserAutofill,
-    });
-    const { user } = await api.loginVerify({
-      response: response as unknown as LoginVerifyRequest["response"],
-    });
-    return user;
-  } catch (e) {
-    throw toPasskeyError(e);
-  }
+  // Starting any ceremony aborts the previous one, so clicking the button
+  // while an autofill request is pending simply takes over.
+  return ceremony(
+    "authentication",
+    useBrowserAutofill ? "Sign in (autofill)" : "Sign in",
+    {
+      options: api.loginOptions,
+      browser: (options) =>
+        startAuthentication({
+          optionsJSON: options as unknown as PublicKeyCredentialRequestOptionsJSON,
+          useBrowserAutofill,
+        }),
+      verify: async (response) =>
+        (
+          await api.loginVerify({
+            response: response as unknown as LoginVerifyRequest["response"],
+          })
+        ).user,
+    },
+    { keepCancelled: !useBrowserAutofill },
+  );
 }
 
 /** Full usernameless sign-in ceremony: options → pick passkey → verify. */

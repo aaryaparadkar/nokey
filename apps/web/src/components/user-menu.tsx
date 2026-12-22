@@ -4,6 +4,7 @@ import { Button } from "@/components/sodium/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuLinkItem,
@@ -35,7 +36,10 @@ export function UserMenu() {
         <Icon icon={User} /> <span className="max-w-32 truncate">{name}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuLabel className="truncate">{name}</DropdownMenuLabel>
+        {/* Base UI requires a group label inside a group; outside one it throws. */}
+        <DropdownMenuGroup>
+          <DropdownMenuLabel className="truncate">{name}</DropdownMenuLabel>
+        </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuLinkItem render={<Link to="/account" />}>
           <Icon icon={Key} /> Manage passkeys
