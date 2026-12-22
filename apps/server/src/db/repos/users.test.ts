@@ -5,24 +5,24 @@ import { createTestDb } from "../test-utils";
 import { createUser, getUserById } from "./users";
 
 let db: Db;
-beforeEach(() => {
-  db = createTestDb();
+beforeEach(async () => {
+  db = await createTestDb();
 });
 
 describe("users repo", () => {
-  test("creates and reads a user", () => {
-    const user = createUser(db, { handle: "alice" });
+  test("creates and reads a user", async () => {
+    const user = await createUser(db, { handle: "alice" });
     expect(user.id).toMatch(/^[A-Za-z0-9_-]{22}$/);
     expect(user.createdAt).toBeInstanceOf(Date);
-    expect(getUserById(db, user.id)).toEqual(user);
+    expect(await getUserById(db, user.id)).toEqual(user);
   });
 
-  test("returns undefined for unknown id", () => {
-    expect(getUserById(db, "missing")).toBeUndefined();
+  test("returns undefined for unknown id", async () => {
+    expect(await getUserById(db, "missing")).toBeUndefined();
   });
 
-  test("foreign keys are enforced", () => {
-    expect(() =>
+  test("foreign keys are enforced", async () => {
+    await expect(
       db
         .insert(credentials)
         .values({
@@ -32,6 +32,6 @@ describe("users repo", () => {
           deviceType: "singleDevice",
         })
         .run(),
-    ).toThrow();
+    ).rejects.toThrow();
   });
 });

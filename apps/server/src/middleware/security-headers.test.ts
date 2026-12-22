@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -25,7 +25,7 @@ const common = (res: Response) => {
 
 describe("security headers", () => {
   test("API responses: locked-down CSP, no HSTS in dev", async () => {
-    const { req } = createTestApp();
+    const { req } = await createTestApp();
     const res = await req("GET", "/api/health");
     common(res);
     expect(res.headers.get("content-security-policy")).toBe(
@@ -35,14 +35,14 @@ describe("security headers", () => {
   });
 
   test("errors get them too", async () => {
-    const { req } = createTestApp();
+    const { req } = await createTestApp();
     const res = await req("GET", "/api/nope");
     expect(res.status).toBe(404);
     common(res);
   });
 
   test("HSTS and upgrade-insecure-requests in production", async () => {
-    const { req } = createTestApp({ hsts: true, webDist: dist });
+    const { req } = await createTestApp({ hsts: true, webDist: dist });
     expect((await req("GET", "/api/health")).headers.get("strict-transport-security")).toContain(
       "max-age=63072000",
     );
@@ -51,7 +51,7 @@ describe("security headers", () => {
   });
 
   test("/raw keeps its own sandbox CSP", async () => {
-    const { req } = createTestApp();
+    const { req } = await createTestApp();
     const p = (await (await req("POST", "/api/pastes", { body: { content: "x" } })).json()) as {
       id: string;
     };
@@ -62,7 +62,10 @@ describe("security headers", () => {
 });
 
 describe("web app serving", () => {
-  const { req } = createTestApp({ webDist: dist });
+  let req: Awaited<ReturnType<typeof createTestApp>>["req"];
+  beforeAll(async () => {
+    ({ req } = await createTestApp({ webDist: dist }));
+  });
 
   test("index.html gets the strict app CSP", async () => {
     const res = await req("GET", "/");

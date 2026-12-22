@@ -9,13 +9,13 @@ import type { PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/serv
 import { eq } from "drizzle-orm";
 import { normalizeCode } from "../db/repos/recovery-codes";
 import { validateSession } from "../db/repos/sessions";
-import { credentials, pastes, recoveryCodes, sessions, users } from "../db/schema";
+import { apiTokens, credentials, pastes, recoveryCodes, sessions, users } from "../db/schema";
 import { createTestApp } from "../test/app";
 import { browser, type Req, signUp } from "../test/helpers";
 
-let t: ReturnType<typeof createTestApp>;
-beforeEach(() => {
-  t = createTestApp();
+let t: Awaited<ReturnType<typeof createTestApp>>;
+beforeEach(async () => {
+  t = await createTestApp();
 });
 
 const json = async <T>(res: Response | Promise<Response>) => (await (await res).json()) as T;
@@ -117,7 +117,7 @@ describe("recovery codes", () => {
   });
 
   test("recovery is rate limited with the rest of /api/auth", async () => {
-    const limited = createTestApp({ authRateLimit: { capacity: 3, refillPerMinute: 1 } });
+    const limited = await createTestApp({ authRateLimit: { capacity: 3, refillPerMinute: 1 } });
     const statuses: number[] = [];
     for (let i = 0; i < 5; i++) {
       statuses.push(
@@ -191,14 +191,16 @@ describe("sessions", () => {
     for (const b of others) expect((await b("GET", "/api/me")).status).toBe(401);
     expect((await t.req("GET", "/api/me")).status).toBe(200);
     expect((await bob("GET", "/api/me")).status).toBe(200);
-    expect(t.db.select().from(sessions).where(eq(sessions.userId, user.id)).all()).toHaveLength(1);
+    expect(
+      await t.db.select().from(sessions).where(eq(sessions.userId, user.id)).all(),
+    ).toHaveLength(1);
   });
 
   test("session ids from the API can't be used as cookies", async () => {
     await signUp(t.req);
     const current = (await listSessions()).find((s) => s.current) as SessionInfo;
     // The id is SHA-256 of the token; presenting it as a token must not validate.
-    expect(validateSession(t.db, current.id)).toBeUndefined();
+    expect(await validateSession(t.db, current.id)).toBeUndefined();
   });
 });
 
@@ -237,10 +239,12 @@ describe("DELETE /api/me", () => {
     expect(res.status).toBe(200);
     expect(res.headers.getSetCookie().join()).toMatch(/Max-Age=0/i);
 
-    for (const table of [credentials, sessions, recoveryCodes, pastes] as const) {
-      expect(t.db.select().from(table).where(eq(table.userId, user.id)).all()).toHaveLength(0);
+    for (const table of [credentials, sessions, recoveryCodes, pastes, apiTokens] as const) {
+      expect(await t.db.select().from(table).where(eq(table.userId, user.id)).all()).toHaveLength(
+        0,
+      );
     }
-    expect(t.db.select().from(users).where(eq(users.id, user.id)).get()).toBeUndefined();
+    expect(await t.db.select().from(users).where(eq(users.id, user.id)).get()).toBeUndefined();
     expect((await t.req("GET", "/api/me")).status).toBe(401);
     expect((await phone("GET", "/api/me")).status).toBe(401);
     expect((await recover(browser(t.app), codes[1] ?? "")).status).toBe(401);
@@ -257,7 +261,7 @@ describe("DELETE /api/me", () => {
 
     // Nobody else is touched.
     expect((await bob("GET", "/api/me")).status).toBe(200);
-    expect(t.db.select().from(users).where(eq(users.id, bobUser.id)).get()).toBeDefined();
+    expect(await t.db.select().from(users).where(eq(users.id, bobUser.id)).get()).toBeDefined();
     expect((await t.req("GET", `/api/pastes/${anon.id}`)).status).toBe(200);
   });
 });

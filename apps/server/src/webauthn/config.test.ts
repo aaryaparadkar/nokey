@@ -17,7 +17,7 @@ describe("isValidRpIdForOrigin", () => {
 });
 
 describe("createRelyingParty", () => {
-  test("supports multiple comma-separated origins and strips trailing slash", () => {
+  test("supports multiple comma-separated origins and strips trailing slash", async () => {
     const rp = createRelyingParty({
       RP_ID: "nokey.dev",
       RP_NAME: "nokey",
@@ -26,7 +26,7 @@ describe("createRelyingParty", () => {
     expect(rp.origins).toEqual(["https://nokey.dev", "https://www.nokey.dev"]);
   });
 
-  test("throws on mismatched config", () => {
+  test("throws on mismatched config", async () => {
     expect(() =>
       createRelyingParty({ RP_ID: "nokey.dev", RP_NAME: "nokey", ORIGIN: "https://example.com" }),
     ).toThrow(/Invalid WebAuthn config/);

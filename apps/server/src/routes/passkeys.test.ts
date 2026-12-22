@@ -9,10 +9,10 @@ import { createTestApp, TEST_ORIGIN } from "../test/app";
 import { SoftAuthenticator } from "../test/soft-authenticator";
 import { ADD_PASSKEY_COOKIE } from "./passkeys";
 
-type Client = ReturnType<typeof createTestApp>;
+type Client = Awaited<ReturnType<typeof createTestApp>>;
 let t: Client;
-beforeEach(() => {
-  t = createTestApp();
+beforeEach(async () => {
+  t = await createTestApp();
 });
 
 /** A second browser on the same app and DB. */
@@ -250,7 +250,7 @@ describe("deleting", () => {
     const { authn: first, user } = await signUp();
     await addPasskey();
     expect((await t.req("DELETE", `/api/me/passkeys/${first.id}`)).status).toBe(200);
-    expect(listCredentialsForUser(t.db, user.id)).toHaveLength(1);
+    expect(await listCredentialsForUser(t.db, user.id)).toHaveLength(1);
 
     const other = browser();
     const opts = (await (
@@ -279,7 +279,7 @@ describe("deleting", () => {
       t.req("DELETE", `/api/me/passkeys/${b.id}`),
     ]);
     expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
-    expect(listCredentialsForUser(t.db, user.id)).toHaveLength(1);
+    expect(await listCredentialsForUser(t.db, user.id)).toHaveLength(1);
   });
 
   test("cross-origin delete is blocked", async () => {

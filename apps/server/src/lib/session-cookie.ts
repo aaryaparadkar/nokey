@@ -38,14 +38,14 @@ export async function startSession(
   via: "passkey" | "recovery" = "passkey",
 ) {
   const { db } = c.get("deps");
-  const { token } = createSession(db, userId, { userAgent: c.req.header("user-agent"), via });
+  const { token } = await createSession(db, userId, { userAgent: c.req.header("user-agent"), via });
   await writeSessionCookie(c, token);
 }
 
 export async function endSession(c: Context<AppEnv>) {
   const { db, secureCookies } = c.get("deps");
   const token = await readSessionToken(c);
-  if (token) revokeSession(db, token);
+  if (token) await revokeSession(db, token);
   deleteCookie(c, sessionCookieName(secureCookies), cookieOpts(secureCookies));
 }
 

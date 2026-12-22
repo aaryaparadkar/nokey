@@ -2,10 +2,10 @@
 
 nokey is a Bun monorepo with one server, one web app, one CLI and a shared
 package. In production the server serves the built web app too, so a deploy
-is a single process and a single SQLite file.
+is a single process and a single SQLite database (a local file, or Turso).
 
 ```
-browser ── HTTPS ──▶ Hono server ──▶ SQLite (bun:sqlite + Drizzle)
+browser ── HTTPS ──▶ Hono server ──▶ SQLite / Turso (libSQL + Drizzle)
    │                   │
    │  passkey          ├─ /api/*   JSON API (zod-validated)
    │  ceremonies       ├─ /raw/*   plain-text pastes
@@ -52,7 +52,9 @@ authenticator
 | `pastes`         | Content, language, visibility, expiry, burn and encrypted flags, view count.                                       |
 
 Deleting a user cascades to everything they own. Migrations live in
-`apps/server/drizzle` and run when the server starts.
+`apps/server/drizzle` and run when the server starts. Account deletion
+deletes child rows explicitly too, since a remote libSQL connection may not
+enforce foreign keys.
 
 ## Security decisions
 

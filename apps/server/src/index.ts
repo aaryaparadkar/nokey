@@ -6,12 +6,11 @@ import { sweepExpiredChallenges } from "./webauthn/challenges";
 import { createRelyingParty } from "./webauthn/config";
 
 const rp = createRelyingParty(env); // throws early on RP_ID/ORIGIN mismatch
-const db = createDb(env.DATABASE_PATH);
-runMigrations(db);
+const db = createDb(env.DATABASE_URL, env.DATABASE_AUTH_TOKEN);
+await runMigrations(db);
 
 setInterval(() => {
-  sweepExpiredChallenges(db);
-  sweepExpiredSessions(db);
+  Promise.all([sweepExpiredChallenges(db), sweepExpiredSessions(db)]).catch(console.error);
 }, 60_000).unref();
 
 const app = createApp(

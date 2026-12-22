@@ -42,14 +42,14 @@ const me = (c: { get: (k: "user") => AppEnv["Variables"]["user"] }) => c.get("us
 
 export const passkeys = new Hono<AppEnv>()
   .use(requireSession)
-  .get("/", (c) => {
-    const rows = listCredentialsForUser(c.get("deps").db, me(c).id);
+  .get("/", async (c) => {
+    const rows = await listCredentialsForUser(c.get("deps").db, me(c).id);
     return c.json<PasskeysResponse>({ passkeys: rows.map(toPasskey) });
   })
   .post("/options", async (c) => {
     const { db, rp, secureCookies } = c.get("deps");
     const user = me(c);
-    const existing = listCredentialsForUser(db, user.id);
+    const existing = await listCredentialsForUser(db, user.id);
     const { options, challengeId } = await beginAddPasskey(db, rp, user, existing);
     setCookie(c, ADD_PASSKEY_COOKIE, challengeId, {
       httpOnly: true,
@@ -67,7 +67,9 @@ export const passkeys = new Hono<AppEnv>()
 
     const challengeId = getCookie(c, ADD_PASSKEY_COOKIE);
     deleteCookie(c, ADD_PASSKEY_COOKIE, { path: COOKIE_PATH, secure: secureCookies });
-    const challenge = challengeId ? consumeChallenge(db, challengeId, "registration") : undefined;
+    const challenge = challengeId
+      ? await consumeChallenge(db, challengeId, "registration")
+      : undefined;
     // The challenge must have been issued to *this* account: a sign-up challenge
     // (fresh user id) or one from another session can't attach a passkey here.
     if (!challenge || challenge.userId !== user.id) {
@@ -87,8 +89,8 @@ export const passkeys = new Hono<AppEnv>()
     }
     return c.json<PasskeyResponse>({ passkey: toPasskey(result.credential) }, 201);
   })
-  .patch("/:id", validate("json", RenamePasskeyRequest), (c) => {
-    const row = renameCredential(
+  .patch("/:id", validate("json", RenamePasskeyRequest), async (c) => {
+    const row = await renameCredential(
       c.get("deps").db,
       me(c).id,
       c.req.param("id"),
@@ -97,8 +99,8 @@ export const passkeys = new Hono<AppEnv>()
     if (!row) throw new HTTPException(404, { message: "Passkey not found" });
     return c.json<PasskeyResponse>({ passkey: toPasskey(row) });
   })
-  .delete("/:id", (c) => {
-    const result = deleteCredential(c.get("deps").db, me(c).id, c.req.param("id"));
+  .delete("/:id", async (c) => {
+    const result = await deleteCredential(c.get("deps").db, me(c).id, c.req.param("id"));
     if (result === "not_found") throw new HTTPException(404, { message: "Passkey not found" });
     if (result === "last_passkey") {
       throw new HTTPException(409, {

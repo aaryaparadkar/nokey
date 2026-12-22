@@ -11,9 +11,9 @@ import { AUTH_COOKIE } from "./auth";
 type ErrBody = { error: { message: string } };
 type UserBody = { user: { id: string; handle: string | null } };
 
-let t: ReturnType<typeof createTestApp>;
-beforeEach(() => {
-  t = createTestApp();
+let t: Awaited<ReturnType<typeof createTestApp>>;
+beforeEach(async () => {
+  t = await createTestApp();
 });
 
 /** Register a passkey, then sign out so we start logged out. */
@@ -63,7 +63,7 @@ describe("POST /login/verify", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ user });
     expect(await (await t.req("GET", "/api/me")).json()).toEqual({ user });
-    expect(getCredentialById(t.db, authn.id)?.lastUsedAt).toBeInstanceOf(Date);
+    expect((await getCredentialById(t.db, authn.id))?.lastUsedAt).toBeInstanceOf(Date);
   });
 
   test("works when the authenticator omits userHandle", async () => {
@@ -135,7 +135,7 @@ describe("POST /login/verify", () => {
       for (const n of [5, 6, 10]) {
         const { options } = await loginOptions();
         expect((await verify(await authn.get(options, { counter: n }))).status).toBe(200);
-        expect(getCredentialById(t.db, authn.id)?.counter).toBe(n);
+        expect((await getCredentialById(t.db, authn.id))?.counter).toBe(n);
       }
     });
 
@@ -162,10 +162,10 @@ describe("POST /login/verify", () => {
 
   test("backup state is refreshed on sign-in", async () => {
     const { authn } = await registered();
-    expect(getCredentialById(t.db, authn.id)?.backedUp).toBe(false);
+    expect((await getCredentialById(t.db, authn.id))?.backedUp).toBe(false);
     const { options } = await loginOptions();
     await verify(await authn.get(options, { flags: FLAGS.UP | FLAGS.UV | FLAGS.BE | FLAGS.BS }));
-    const cred = getCredentialById(t.db, authn.id);
+    const cred = await getCredentialById(t.db, authn.id);
     expect(cred?.backedUp).toBe(true);
     expect(cred?.deviceType).toBe("multiDevice");
   });

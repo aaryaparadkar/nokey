@@ -44,11 +44,11 @@ const isOwner = (p: Paste, user: User | null) => !!user && p.userId === user.id;
  * The paste if this viewer may read it. Private pastes 404 for everyone but
  * the owner, so their existence never leaks.
  */
-function readablePaste(c: Context<AppEnv>, id: string) {
+async function readablePaste(c: Context<AppEnv>, id: string) {
   const { db } = c.get("deps");
   const user = c.get("user");
-  const paste = getPasteById(db, id);
-  if (paste && isExpired(paste)) deletePaste(db, paste.id);
+  const paste = await getPasteById(db, id);
+  if (paste && isExpired(paste)) await deletePaste(db, paste.id);
   else if (paste && (paste.visibility !== "private" || isOwner(paste, user))) {
     return { paste, user, db };
   }
@@ -80,14 +80,14 @@ export const pastes = new Hono<AppEnv>()
       },
     }),
     validate("json", CreatePasteRequest),
-    (c) => {
+    async (c) => {
       const body = c.req.valid("json");
       const user = c.get("user");
       if (body.visibility === "private" && !user) {
         throw new HTTPException(401, { message: "Sign in to create private pastes" });
       }
       const ttl = EXPIRY_OPTIONS[body.expiresIn];
-      const paste = createPaste(c.get("deps").db, {
+      const paste = await createPaste(c.get("deps").db, {
         userId: user?.id ?? null,
         title: body.title || null,
         content: body.content,
@@ -100,42 +100,42 @@ export const pastes = new Hono<AppEnv>()
       return c.json(toResponse(paste, user, paste.content), 201);
     },
   )
-  .get("/:id", (c) => {
-    const { paste, user, db } = readablePaste(c, c.req.param("id"));
+  .get("/:id", async (c) => {
+    const { paste, user, db } = await readablePaste(c, c.req.param("id"));
     if (isSealed(paste, user)) return c.json(toResponse(paste, user, null));
-    incrementViews(db, paste.id);
+    await incrementViews(db, paste.id);
     const viewed = { ...paste, views: paste.views + 1 };
     return c.json(toResponse(viewed, user, paste.content));
   })
-  .post("/:id/open", (c) => {
-    const { paste, user, db } = readablePaste(c, c.req.param("id"));
+  .post("/:id/open", async (c) => {
+    const { paste, user, db } = await readablePaste(c, c.req.param("id"));
     if (!isSealed(paste, user)) {
-      incrementViews(db, paste.id);
+      await incrementViews(db, paste.id);
       return c.json(toResponse({ ...paste, views: paste.views + 1 }, user, paste.content));
     }
-    const burned = burnPaste(db, paste.id);
+    const burned = await burnPaste(db, paste.id);
     if (!burned) throw new HTTPException(404, { message: "Paste not found" });
     return c.json(toResponse({ ...burned, views: burned.views + 1 }, user, burned.content));
   })
-  .delete("/:id", requireAuth, (c) => {
-    const { paste, user, db } = readablePaste(c, c.req.param("id"));
+  .delete("/:id", requireAuth, async (c) => {
+    const { paste, user, db } = await readablePaste(c, c.req.param("id"));
     if (!isOwner(paste, user)) {
       throw new HTTPException(403, { message: "Only the owner can delete this paste" });
     }
-    deletePaste(db, paste.id);
+    await deletePaste(db, paste.id);
     return c.json<OkResponse>({ ok: true });
   });
 
-export const myPastes = new Hono<AppEnv>().get("/", requireAuth, (c) => {
+export const myPastes = new Hono<AppEnv>().get("/", requireAuth, async (c) => {
   // biome-ignore lint/style/noNonNullAssertion: guaranteed by requireAuth
   const user = c.get("user")!;
-  const rows = listPastesByUser(c.get("deps").db, user.id);
+  const rows = await listPastesByUser(c.get("deps").db, user.id);
   return c.json<MyPastesResponse>({ pastes: rows.map(toSummary) });
 });
 
 /** Plain-text body. nosniff + a sandbox CSP so a browser never renders it as HTML. */
-export const raw = new Hono<AppEnv>().get("/:id", (c) => {
-  const { paste, user, db } = readablePaste(c, c.req.param("id"));
+export const raw = new Hono<AppEnv>().get("/:id", async (c) => {
+  const { paste, user, db } = await readablePaste(c, c.req.param("id"));
   c.header("Content-Type", "text/plain; charset=utf-8");
   c.header("X-Content-Type-Options", "nosniff");
   c.header("Content-Security-Policy", "default-src 'none'; sandbox");
@@ -143,6 +143,6 @@ export const raw = new Hono<AppEnv>().get("/:id", (c) => {
   if (isSealed(paste, user)) {
     return c.body("This paste self-destructs after reading. Open it in the browser.\n", 403);
   }
-  incrementViews(db, paste.id);
+  await incrementViews(db, paste.id);
   return c.body(paste.content);
 });

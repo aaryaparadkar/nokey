@@ -7,11 +7,11 @@ import { pastes as pastesTable } from "../db/schema";
 import { createTestApp } from "../test/app";
 import { SoftAuthenticator } from "../test/soft-authenticator";
 
-type Client = ReturnType<typeof createTestApp>;
+type Client = Awaited<ReturnType<typeof createTestApp>>;
 
 let t: Client;
-beforeEach(() => {
-  t = createTestApp();
+beforeEach(async () => {
+  t = await createTestApp();
 });
 
 /** A second cookie jar on the same app/DB: another browser. */
@@ -234,19 +234,19 @@ describe("expiry", () => {
   test("expired paste is 404 everywhere and gets deleted on read", async () => {
     await signUp(t.req, "me");
     const p = await create(t.req, "public");
-    expire(p.id);
+    await expire(p.id);
     expect((await t.req("GET", `/api/pastes/${p.id}`)).status).toBe(404);
     expect((await t.req("GET", `/raw/${p.id}`)).status).toBe(404);
     expect((await t.req("POST", `/api/pastes/${p.id}/open`)).status).toBe(404);
     expect((await t.req("DELETE", `/api/pastes/${p.id}`)).status).toBe(404);
-    expect(getPasteById(t.db, p.id)).toBeUndefined();
+    expect(await getPasteById(t.db, p.id)).toBeUndefined();
   });
 
   test("expired pastes drop out of my list", async () => {
     await signUp(t.req, "me");
     const a = await create(t.req, "public");
     const b = await create(t.req, "public");
-    expire(a.id);
+    await expire(a.id);
     const { pastes } = (await (await t.req("GET", "/api/me/pastes")).json()) as {
       pastes: { id: string }[];
     };
@@ -256,10 +256,10 @@ describe("expiry", () => {
   test("sweep deletes only expired pastes", async () => {
     const a = await create(t.req, "public");
     const b = await create(t.req, "public");
-    expire(a.id);
-    expect(sweepExpiredPastes(t.db)).toBe(1);
-    expect(getPasteById(t.db, a.id)).toBeUndefined();
-    expect(getPasteById(t.db, b.id)).toBeDefined();
+    await expire(a.id);
+    expect(await sweepExpiredPastes(t.db)).toBe(1);
+    expect(await getPasteById(t.db, a.id)).toBeUndefined();
+    expect(await getPasteById(t.db, b.id)).toBeDefined();
   });
 });
 
@@ -284,7 +284,7 @@ describe("burn after read", () => {
     const raw = await t.req("GET", `/raw/${p.id}`);
     expect(raw.status).toBe(403);
     expect(await raw.text()).not.toContain("top secret");
-    expect(getPasteById(t.db, p.id)).toBeDefined();
+    expect(await getPasteById(t.db, p.id)).toBeDefined();
   });
 
   test("open reveals once, then it's gone", async () => {
@@ -311,17 +311,17 @@ describe("burn after read", () => {
     expect(own.content).toBe("top secret");
     expect((await t.req("POST", `/api/pastes/${p.id}/open`)).status).toBe(200);
     expect((await t.req("GET", `/raw/${p.id}`)).status).toBe(200);
-    expect(getPasteById(t.db, p.id)).toBeDefined();
+    expect(await getPasteById(t.db, p.id)).toBeDefined();
 
     expect((await otherBrowser()("POST", `/api/pastes/${p.id}/open`)).status).toBe(200);
-    expect(getPasteById(t.db, p.id)).toBeUndefined();
+    expect(await getPasteById(t.db, p.id)).toBeUndefined();
   });
 
   test("private burn paste stays 404 to others", async () => {
     await signUp(t.req, "owner");
     const p = await burnable(t.req, "private");
     expect((await otherBrowser()("POST", `/api/pastes/${p.id}/open`)).status).toBe(404);
-    expect(getPasteById(t.db, p.id)).toBeDefined();
+    expect(await getPasteById(t.db, p.id)).toBeDefined();
   });
 
   test("open needs a same-origin request", async () => {
@@ -331,7 +331,7 @@ describe("burn after read", () => {
       headers: { Origin: "https://evil.example" },
     });
     expect(res.status).toBe(403);
-    expect(getPasteById(t.db, p.id)).toBeDefined();
+    expect(await getPasteById(t.db, p.id)).toBeDefined();
   });
 });
 
@@ -346,7 +346,7 @@ describe("end-to-end encrypted pastes", () => {
     expect(res.status).toBe(201);
     const p = (await res.json()) as PasteResponse;
     expect(p).toMatchObject({ encrypted: true, title: null, language: "plaintext", content });
-    expect(getPasteById(t.db, p.id)?.content).toBe(content);
+    expect((await getPasteById(t.db, p.id))?.content).toBe(content);
     const got = (await (await t.req("GET", `/api/pastes/${p.id}`)).json()) as PasteResponse;
     expect(got.content).toBe(content);
     expect(await (await t.req("GET", `/raw/${p.id}`)).text()).toBe(content);

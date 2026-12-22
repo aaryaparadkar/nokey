@@ -5,7 +5,7 @@ import { createRelyingParty } from "./webauthn/config";
 
 const app = createApp(
   {
-    db: createTestDb(),
+    db: await createTestDb(),
     rp: createRelyingParty({
       RP_ID: "localhost",
       RP_NAME: "nokey",

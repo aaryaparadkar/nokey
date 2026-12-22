@@ -3,9 +3,9 @@ import type { CreateApiTokenResponse, PasteResponse } from "@nokey/shared";
 import { createTestApp } from "../test/app";
 import { signUp } from "../test/helpers";
 
-let t: ReturnType<typeof createTestApp>;
-beforeEach(() => {
-  t = createTestApp();
+let t: Awaited<ReturnType<typeof createTestApp>>;
+beforeEach(async () => {
+  t = await createTestApp();
 });
 
 /** A plain client with only the bearer token: no cookies, no Origin, like curl. */

@@ -13,7 +13,15 @@ import { HTTPException } from "hono/http-exception";
 import type { AppEnv } from "../context";
 import { recoveryCodeStatus, regenerateRecoveryCodes } from "../db/repos/recovery-codes";
 import { listSessionsForUser, revokeOtherSessions, revokeSessionById } from "../db/repos/sessions";
-import { type Session, users } from "../db/schema";
+import {
+  apiTokens,
+  credentials,
+  pastes,
+  recoveryCodes as recoveryCodesTable,
+  type Session,
+  sessions,
+  users,
+} from "../db/schema";
 import { clearSessionCookie } from "../lib/session-cookie";
 import { validate } from "../lib/validate";
 import { requireSession } from "../middleware/session";
@@ -36,33 +44,38 @@ const toSessionInfo = (s: Session, currentId: string): SessionInfo => ({
 
 export const recoveryCodes = new Hono<AppEnv>()
   .use(requireSession)
-  .get("/", (c) => {
+  .get("/", async (c) => {
     const { user, db } = auth(c);
-    const s = recoveryCodeStatus(db, user.id);
+    const s = await recoveryCodeStatus(db, user.id);
     return c.json<RecoveryCodesStatus>({ ...s, createdAt: s.createdAt?.toISOString() ?? null });
   })
   /** Generate a new set; any old codes stop working. */
-  .post("/", (c) => {
+  .post("/", async (c) => {
     const { user, db } = auth(c);
     c.header("Cache-Control", "no-store");
-    return c.json<RecoveryCodesResponse>({ codes: regenerateRecoveryCodes(db, user.id) }, 201);
+    return c.json<RecoveryCodesResponse>(
+      { codes: await regenerateRecoveryCodes(db, user.id) },
+      201,
+    );
   });
 
 export const sessionsRoutes = new Hono<AppEnv>()
   .use(requireSession)
-  .get("/", (c) => {
+  .get("/", async (c) => {
     const { user, session, db } = auth(c);
-    const rows = listSessionsForUser(db, user.id);
+    const rows = await listSessionsForUser(db, user.id);
     return c.json<SessionsResponse>({ sessions: rows.map((s) => toSessionInfo(s, session.id)) });
   })
-  .post("/revoke-others", (c) => {
+  .post("/revoke-others", async (c) => {
     const { user, session, db } = auth(c);
-    return c.json<RevokeOthersResponse>({ revoked: revokeOtherSessions(db, user.id, session.id) });
+    return c.json<RevokeOthersResponse>({
+      revoked: await revokeOtherSessions(db, user.id, session.id),
+    });
   })
-  .delete("/:id", (c) => {
+  .delete("/:id", async (c) => {
     const { user, session, db } = auth(c);
     const id = c.req.param("id");
-    if (!revokeSessionById(db, user.id, id)) {
+    if (!(await revokeSessionById(db, user.id, id))) {
       throw new HTTPException(404, { message: "Session not found" });
     }
     if (id === session.id) clearSessionCookie(c);
@@ -74,9 +87,16 @@ export const deleteAccount = new Hono<AppEnv>().delete(
   "/",
   requireSession,
   validate("json", DeleteAccountRequest),
-  (c) => {
+  async (c) => {
     const { user, db } = auth(c);
-    db.delete(users).where(eq(users.id, user.id)).run();
+    // Explicit child deletes, not only ON DELETE CASCADE: a remote libSQL
+    // (Turso) connection may not have PRAGMA foreign_keys enabled.
+    await db.transaction(async (tx) => {
+      for (const table of [pastes, apiTokens, recoveryCodesTable, sessions, credentials]) {
+        await tx.delete(table).where(eq(table.userId, user.id)).run();
+      }
+      await tx.delete(users).where(eq(users.id, user.id)).run();
+    });
     clearSessionCookie(c);
     return c.json<OkResponse>({ ok: true });
   },

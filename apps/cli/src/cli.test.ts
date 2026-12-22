@@ -8,11 +8,11 @@ import { signUp } from "../../server/src/test/helpers";
 import { guessLanguage, type Io, parseTarget, run } from "./cli";
 
 const URL_ = "http://nokey.test";
-let t: ReturnType<typeof createTestApp>;
+let t: Awaited<ReturnType<typeof createTestApp>>;
 let dir: string;
 
-beforeEach(() => {
-  t = createTestApp();
+beforeEach(async () => {
+  t = await createTestApp();
   dir = mkdtempSync(join(tmpdir(), "nokey-cli-"));
 });
 

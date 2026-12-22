@@ -1,0 +1,27 @@
+# Render Blueprint for the nokey API. New → Blueprint → pick this repo.
+services:
+  - type: web
+    name: nokey-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "true"
+      - key: SESSION_SECRET
+        generateValue: true
+      # Your domain, e.g. paste.example.com. Passkeys are bound to it forever.
+      - key: RP_ID
+        sync: false
+      # https://<RP_ID>
+      - key: ORIGIN
+        sync: false
+      # libsql://<db>-<org>.turso.io
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_AUTH_TOKEN
+        sync: false

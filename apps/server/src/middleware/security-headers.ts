@@ -8,6 +8,9 @@ import type { AppEnv } from "../context";
  * them and Base UI positions popups with them; inline <style>/<script> are not,
  * except the one <style> Base UI injects to hide scrollbars, pinned by hash.
  * If a Base UI upgrade changes it, the browser console names the new hash.
+ *
+ * KEEP IN SYNC with apps/web/vercel.json, which sends these headers for the
+ * web app when it is hosted on Vercel.
  */
 const BASE_UI_SCROLLBAR_STYLE = "'sha256-kLmvWqfziFavKtqHqRsb90f006UAK2Dmd0It5Iz2KFA='";
 

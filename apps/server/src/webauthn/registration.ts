@@ -18,7 +18,7 @@ export const DEFAULT_USER_NAME = "nokey user";
 export async function beginRegistration(db: Db, rp: RelyingParty, handle?: string) {
   const userHandle = crypto.getRandomValues(new Uint8Array(16));
   const userId = Buffer.from(userHandle).toString("base64url");
-  const challenge = createChallenge(db, "registration", { userId });
+  const challenge = await createChallenge(db, "registration", { userId });
 
   const options = await generateRegistrationOptions({
     rpName: rp.name,
@@ -98,13 +98,14 @@ export async function finishRegistration(
   const { credential, credentialDeviceType, credentialBackedUp, aaguid } = verified.info;
 
   try {
-    const user = db.transaction((tx) => {
-      const u = tx
+    const user = await db.transaction(async (tx) => {
+      const u = await tx
         .insert(users)
         .values({ id: userId, handle: handle ?? null })
         .returning()
         .get();
-      tx.insert(credentials)
+      await tx
+        .insert(credentials)
         .values({
           id: credential.id,
           userId: u.id,
@@ -120,7 +121,7 @@ export async function finishRegistration(
     });
     return { ok: true, user: { id: user.id, handle: user.handle } };
   } catch (e) {
-    if (e instanceof Error && /UNIQUE|PRIMARY KEY/i.test(e.message)) {
+    if (isUniqueViolation(e)) {
       return { ok: false, reason: "already_registered", message: "Passkey already registered" };
     }
     throw e;
@@ -139,7 +140,7 @@ export async function beginAddPasskey(
   user: { id: string; handle: string | null },
   existing: { id: string; transports: string[] | null }[],
 ) {
-  const challenge = createChallenge(db, "registration", { userId: user.id });
+  const challenge = await createChallenge(db, "registration", { userId: user.id });
   const options = await generateRegistrationOptions({
     rpName: rp.name,
     rpID: rp.id,
@@ -181,7 +182,7 @@ export async function finishAddPasskey(
   if (!verified.ok) return verified;
   const { credential, credentialDeviceType, credentialBackedUp, aaguid } = verified.info;
   try {
-    const row = db
+    const row = await db
       .insert(credentials)
       .values({
         id: credential.id,
@@ -198,9 +199,17 @@ export async function finishAddPasskey(
       .get();
     return { ok: true, credential: row };
   } catch (e) {
-    if (e instanceof Error && /UNIQUE|PRIMARY KEY/i.test(e.message)) {
+    if (isUniqueViolation(e)) {
       return { ok: false, reason: "already_registered", message: "Passkey already registered" };
     }
     throw e;
   }
+}
+
+/** Drizzle wraps the driver's error, so look down the `cause` chain for SQLite's message. */
+function isUniqueViolation(e: unknown): boolean {
+  for (let err = e; err instanceof Error; err = err.cause) {
+    if (/UNIQUE|PRIMARY KEY|SQLITE_CONSTRAINT/i.test(err.message)) return true;
+  }
+  return false;
 }

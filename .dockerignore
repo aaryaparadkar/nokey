@@ -1,0 +1,8 @@
+**/node_modules
+**/dist
+**/dist-types
+**/data
+**/*.db
+**/.env
+.git
+.gstack

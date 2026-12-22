@@ -9,9 +9,9 @@ import { REG_COOKIE } from "./auth";
 type ErrBody = { error: { message: string } };
 type UserBody = { user: { id: string; handle: string | null } };
 
-let t: ReturnType<typeof createTestApp>;
-beforeEach(() => {
-  t = createTestApp();
+let t: Awaited<ReturnType<typeof createTestApp>>;
+beforeEach(async () => {
+  t = await createTestApp();
 });
 
 async function getOptions(handle?: string) {
@@ -67,8 +67,8 @@ describe("POST /register/verify", () => {
     const { user } = (await res.json()) as UserBody;
     expect(user).toEqual({ id: options.user.id, handle: "alice" });
 
-    expect(getUserById(t.db, user.id)?.handle).toBe("alice");
-    const [cred] = listCredentialsForUser(t.db, user.id);
+    expect((await getUserById(t.db, user.id))?.handle).toBe("alice");
+    const [cred] = await listCredentialsForUser(t.db, user.id);
     expect(cred?.id).toBe(authn.id);
     expect(cred?.deviceType).toBe("singleDevice");
     expect(cred?.backedUp).toBe(false);
@@ -81,7 +81,7 @@ describe("POST /register/verify", () => {
       flags: FLAGS.UP | FLAGS.UV | FLAGS.AT | FLAGS.BE | FLAGS.BS,
     });
     const { user } = (await (await verify({ response })).json()) as UserBody;
-    const [cred] = listCredentialsForUser(t.db, user.id);
+    const [cred] = await listCredentialsForUser(t.db, user.id);
     expect(cred?.deviceType).toBe("multiDevice");
     expect(cred?.backedUp).toBe(true);
   });
@@ -100,7 +100,7 @@ describe("POST /register/verify", () => {
     const res = await verify({ response: await new SoftAuthenticator().create(options, opts) });
     expect(res.status).toBe(400);
     expect(((await res.json()) as ErrBody).error.message).toMatch(msg);
-    expect(getUserById(t.db, options.user.id)).toBeUndefined();
+    expect(await getUserById(t.db, options.user.id)).toBeUndefined();
   });
 
   test("rejects missing challenge cookie", async () => {

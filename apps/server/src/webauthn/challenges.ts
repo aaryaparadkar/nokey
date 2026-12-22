@@ -11,12 +11,12 @@ export type ChallengeKind = Challenge["kind"];
  * browser inside the options; the `id` goes in an HttpOnly cookie so we can
  * find it again on verify without trusting anything the client echoes back.
  */
-export function createChallenge(
+export async function createChallenge(
   db: Db,
   kind: ChallengeKind,
   { userId = null, now = Date.now() }: { userId?: string | null; now?: number } = {},
 ) {
-  return db
+  return await db
     .insert(challenges)
     .values({
       id: randomId(),
@@ -34,13 +34,13 @@ export function createChallenge(
  * can be used at most once, even if two verify requests race. Returns
  * undefined if missing, of the wrong kind, or expired.
  */
-export function consumeChallenge(
+export async function consumeChallenge(
   db: Db,
   id: string,
   kind: ChallengeKind,
   { now = Date.now() }: { now?: number } = {},
-): Challenge | undefined {
-  const row = db
+): Promise<Challenge | undefined> {
+  const row = await db
     .delete(challenges)
     .where(and(eq(challenges.id, id), eq(challenges.kind, kind)))
     .returning()
@@ -50,10 +50,12 @@ export function consumeChallenge(
 }
 
 /** Remove expired challenges. Returns how many were deleted. */
-export function sweepExpiredChallenges(db: Db, { now = Date.now() }: { now?: number } = {}) {
-  return db
-    .delete(challenges)
-    .where(lt(challenges.expiresAt, new Date(now)))
-    .returning()
-    .all().length;
+export async function sweepExpiredChallenges(db: Db, { now = Date.now() }: { now?: number } = {}) {
+  return (
+    await db
+      .delete(challenges)
+      .where(lt(challenges.expiresAt, new Date(now)))
+      .returning()
+      .all()
+  ).length;
 }

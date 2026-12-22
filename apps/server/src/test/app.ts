@@ -5,13 +5,13 @@ import { createRelyingParty } from "../webauthn/config";
 export const TEST_ORIGIN = "http://localhost:5173";
 
 /** App wired to a fresh in-memory DB, plus a tiny cookie-jar client. */
-export function createTestApp({
+export async function createTestApp({
   trustProxy = false,
   authRateLimit = false,
   hsts = false,
   webDist,
 }: { trustProxy?: boolean } & Pick<CreateAppOptions, "authRateLimit" | "hsts" | "webDist"> = {}) {
-  const db = createTestDb();
+  const db = await createTestDb();
   const app = createApp(
     {
       db,

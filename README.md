@@ -62,7 +62,7 @@ See [docs/cli.md](docs/cli.md).
 ## How it's built
 
 ```
-apps/server     Bun + Hono + SQLite (Drizzle). WebAuthn via @simplewebauthn/server.
+apps/server     Bun + Hono + SQLite/libSQL (Drizzle; Turso in production). WebAuthn via @simplewebauthn/server.
 apps/web        React 19 + Vite + TanStack Query, on the Sodium design system.
 apps/cli        The nokey command-line client.
 packages/shared zod schemas, the E2E crypto and the passkey provider table,
@@ -75,6 +75,7 @@ packages/shared zod schemas, the E2E crypto and the passkey provider table,
   in the order you meet them in the code.
 - [HTTP API](docs/api.md): every endpoint.
 - [Self-hosting](docs/self-hosting.md): configuration and running in production.
+- [Deploying](docs/deploy.md): Vercel + Render + Turso, step by step.
 
 ## Development
 

@@ -25,7 +25,7 @@ export const sessionMiddleware = createMiddleware<AppEnv>(async (c, next) => {
   c.set("apiToken", null);
   const bearer = c.req.header("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
   if (bearer) {
-    const found = validateApiToken(c.get("deps").db, bearer);
+    const found = await validateApiToken(c.get("deps").db, bearer);
     if (!found) throw new HTTPException(401, { message: "Invalid or revoked API token" });
     const allowed = TOKEN_ROUTES.some(
       ([m, re]) => (m === null || m === c.req.method) && re.test(c.req.path),
@@ -39,7 +39,7 @@ export const sessionMiddleware = createMiddleware<AppEnv>(async (c, next) => {
   }
   const token = await readSessionToken(c);
   if (token) {
-    const result = validateSession(c.get("deps").db, token);
+    const result = await validateSession(c.get("deps").db, token);
     if (result) {
       c.set("user", result.user);
       c.set("session", result.session);

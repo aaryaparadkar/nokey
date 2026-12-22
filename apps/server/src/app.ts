@@ -54,7 +54,7 @@ export function createApp(
     setInterval(authLimiter.sweep, 5 * 60_000).unref();
   }
   if (sweepIntervalMs) {
-    setInterval(() => sweepExpiredPastes(deps.db), sweepIntervalMs).unref();
+    setInterval(() => sweepExpiredPastes(deps.db).catch(console.error), sweepIntervalMs).unref();
   }
   app.use("/api/*", csrf, sessionMiddleware);
   app.use("/raw/*", sessionMiddleware);

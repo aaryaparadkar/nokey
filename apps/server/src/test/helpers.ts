@@ -3,7 +3,7 @@ import type { PublicKeyCredentialCreationOptionsJSON } from "@simplewebauthn/ser
 import { type createTestApp, TEST_ORIGIN } from "./app";
 import { SoftAuthenticator } from "./soft-authenticator";
 
-type TestApp = ReturnType<typeof createTestApp>;
+type TestApp = Awaited<ReturnType<typeof createTestApp>>;
 export type Req = TestApp["req"];
 
 /** Another browser (own cookie jar) on the same app and DB. */

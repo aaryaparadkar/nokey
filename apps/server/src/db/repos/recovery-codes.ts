@@ -29,25 +29,26 @@ const hashCode = (code: string) =>
   new Bun.CryptoHasher("sha256").update(normalizeCode(code)).digest("base64url");
 
 /** Replace the user's codes with a fresh set. Returns the plain codes: show once, never again. */
-export function regenerateRecoveryCodes(db: Db, userId: string) {
+export async function regenerateRecoveryCodes(db: Db, userId: string) {
   const codes = Array.from({ length: RECOVERY_CODE_COUNT }, generateCode);
-  db.transaction((tx) => {
-    tx.delete(recoveryCodes).where(eq(recoveryCodes.userId, userId)).run();
-    tx.insert(recoveryCodes)
+  await db.transaction(async (tx) => {
+    await tx.delete(recoveryCodes).where(eq(recoveryCodes.userId, userId)).run();
+    await tx
+      .insert(recoveryCodes)
       .values(codes.map((c) => ({ id: randomId(), userId, codeHash: hashCode(c) })))
       .run();
   });
   return codes;
 }
 
-export function recoveryCodeStatus(db: Db, userId: string) {
+export async function recoveryCodeStatus(db: Db, userId: string) {
   const mine = eq(recoveryCodes.userId, userId);
-  const [all] = db
+  const [all] = await db
     .select({ total: count(), createdAt: max(recoveryCodes.createdAt) })
     .from(recoveryCodes)
     .where(mine)
     .all();
-  const [unused] = db
+  const [unused] = await db
     .select({ n: count() })
     .from(recoveryCodes)
     .where(and(mine, isNull(recoveryCodes.usedAt)))
@@ -63,12 +64,13 @@ export function recoveryCodeStatus(db: Db, userId: string) {
  * Spend a code. A single conditional UPDATE marks it used, so two requests
  * racing with the same code can't both succeed. Returns the owner's id.
  */
-export function consumeRecoveryCode(db: Db, code: string, now = new Date()) {
+export async function consumeRecoveryCode(db: Db, code: string, now = new Date()) {
   if (normalizeCode(code).length !== 10) return undefined;
-  return db
+  const row = await db
     .update(recoveryCodes)
     .set({ usedAt: now })
     .where(and(eq(recoveryCodes.codeHash, hashCode(code)), isNull(recoveryCodes.usedAt)))
     .returning({ userId: recoveryCodes.userId })
-    .get()?.userId;
+    .get();
+  return row?.userId;
 }

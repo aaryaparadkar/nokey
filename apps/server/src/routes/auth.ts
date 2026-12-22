@@ -44,7 +44,9 @@ export const auth = new Hono<AppEnv>()
 
     const challengeId = getCookie(c, REG_COOKIE);
     deleteCookie(c, REG_COOKIE, { path: COOKIE_PATH, secure: secureCookies });
-    const challenge = challengeId ? consumeChallenge(db, challengeId, "registration") : undefined;
+    const challenge = challengeId
+      ? await consumeChallenge(db, challengeId, "registration")
+      : undefined;
     if (!challenge?.userId) {
       throw new HTTPException(400, { message: "Registration expired, please try again" });
     }
@@ -81,7 +83,9 @@ export const auth = new Hono<AppEnv>()
 
     const challengeId = getCookie(c, AUTH_COOKIE);
     deleteCookie(c, AUTH_COOKIE, { path: COOKIE_PATH, secure: secureCookies });
-    const challenge = challengeId ? consumeChallenge(db, challengeId, "authentication") : undefined;
+    const challenge = challengeId
+      ? await consumeChallenge(db, challengeId, "authentication")
+      : undefined;
     if (!challenge) {
       throw new HTTPException(400, { message: "Sign-in expired, please try again" });
     }
@@ -107,8 +111,8 @@ export const auth = new Hono<AppEnv>()
    */
   .post("/recover", validate("json", RecoverRequest), async (c) => {
     const { db } = c.get("deps");
-    const userId = consumeRecoveryCode(db, c.req.valid("json").code);
-    const user = userId ? getUserById(db, userId) : undefined;
+    const userId = await consumeRecoveryCode(db, c.req.valid("json").code);
+    const user = userId ? await getUserById(db, userId) : undefined;
     if (!user) throw new HTTPException(401, { message: "That recovery code didn't work" });
     await startSession(c, user.id, "recovery");
     return c.json<LoginVerifyResponse>({ user: { id: user.id, handle: user.handle } });

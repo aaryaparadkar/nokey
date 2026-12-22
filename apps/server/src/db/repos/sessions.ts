@@ -16,7 +16,7 @@ const LAST_SEEN_RESOLUTION_MS = 5 * 60 * 1000;
 export const hashToken = (token: string) =>
   new Bun.CryptoHasher("sha256").update(token).digest("base64url");
 
-export function createSession(
+export async function createSession(
   db: Db,
   userId: string,
   {
@@ -26,7 +26,7 @@ export function createSession(
   }: { userAgent?: string | null; via?: Session["via"]; now?: number } = {},
 ) {
   const token = randomId(32);
-  const session = db
+  const session = await db
     .insert(sessions)
     .values({
       id: hashToken(token),
@@ -42,8 +42,8 @@ export function createSession(
 }
 
 /** Look up a live session by token; slides the expiry forward when past half-life. */
-export function validateSession(db: Db, token: string, { now = Date.now() } = {}) {
-  const row = db
+export async function validateSession(db: Db, token: string, { now = Date.now() } = {}) {
+  const row = await db
     .select({ session: sessions, user: users })
     .from(sessions)
     .innerJoin(users, eq(sessions.userId, users.id))
@@ -56,7 +56,8 @@ export function validateSession(db: Db, token: string, { now = Date.now() } = {}
   if (renewed || stale) {
     if (renewed) row.session.expiresAt = new Date(now + SESSION_TTL_MS);
     row.session.lastSeenAt = new Date(now);
-    db.update(sessions)
+    await db
+      .update(sessions)
       .set({ expiresAt: row.session.expiresAt, lastSeenAt: row.session.lastSeenAt })
       .where(eq(sessions.id, row.session.id))
       .run();
@@ -64,22 +65,25 @@ export function validateSession(db: Db, token: string, { now = Date.now() } = {}
   return { ...row, renewed };
 }
 
-export function revokeSession(db: Db, token: string) {
-  db.delete(sessions)
+export async function revokeSession(db: Db, token: string) {
+  await db
+    .delete(sessions)
     .where(eq(sessions.id, hashToken(token)))
     .run();
 }
 
-export function sweepExpiredSessions(db: Db, { now = Date.now() } = {}) {
-  return db
-    .delete(sessions)
-    .where(lt(sessions.expiresAt, new Date(now)))
-    .returning()
-    .all().length;
+export async function sweepExpiredSessions(db: Db, { now = Date.now() } = {}) {
+  return (
+    await db
+      .delete(sessions)
+      .where(lt(sessions.expiresAt, new Date(now)))
+      .returning()
+      .all()
+  ).length;
 }
 
-export function listSessionsForUser(db: Db, userId: string, { now = Date.now() } = {}) {
-  return db
+export async function listSessionsForUser(db: Db, userId: string, { now = Date.now() } = {}) {
+  return await db
     .select()
     .from(sessions)
     .where(and(eq(sessions.userId, userId), gt(sessions.expiresAt, new Date(now))))
@@ -88,19 +92,21 @@ export function listSessionsForUser(db: Db, userId: string, { now = Date.now() }
 }
 
 /** Revoke one of the user's sessions by its (hashed) id. False if it isn't theirs. */
-export function revokeSessionById(db: Db, userId: string, id: string) {
-  return !!db
+export async function revokeSessionById(db: Db, userId: string, id: string) {
+  return !!(await db
     .delete(sessions)
     .where(and(eq(sessions.id, id), eq(sessions.userId, userId)))
     .returning({ id: sessions.id })
-    .get();
+    .get());
 }
 
 /** Sign out everywhere else. Returns how many sessions ended. */
-export function revokeOtherSessions(db: Db, userId: string, keepId: string) {
-  return db
-    .delete(sessions)
-    .where(and(eq(sessions.userId, userId), ne(sessions.id, keepId)))
-    .returning({ id: sessions.id })
-    .all().length;
+export async function revokeOtherSessions(db: Db, userId: string, keepId: string) {
+  return (
+    await db
+      .delete(sessions)
+      .where(and(eq(sessions.userId, userId), ne(sessions.id, keepId)))
+      .returning({ id: sessions.id })
+      .all()
+  ).length;
 }

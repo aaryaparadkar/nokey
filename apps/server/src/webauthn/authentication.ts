@@ -16,7 +16,7 @@ import type { RelyingParty } from "./config";
  * browser offers every discoverable passkey it has for this RP ID.
  */
 export async function beginAuthentication(db: Db, rp: RelyingParty) {
-  const challenge = createChallenge(db, "authentication");
+  const challenge = await createChallenge(db, "authentication");
   const options = await generateAuthenticationOptions({
     rpID: rp.id,
     allowCredentials: [],
@@ -48,7 +48,7 @@ export async function finishAuthentication(
     response,
   }: { expectedChallenge: string; response: AuthenticationResponseJSON },
 ): Promise<AuthenticationResult> {
-  const stored = getCredentialById(db, response.id);
+  const stored = await getCredentialById(db, response.id);
   if (!stored) return fail("unknown_credential", "This passkey isn't registered with nokey");
 
   // A discoverable credential returns the user handle it was created with. It must match.
@@ -79,7 +79,8 @@ export async function finishAuthentication(
   if (!verification.verified) return fail("verification_failed", "Verification failed");
 
   const { newCounter, credentialBackedUp, credentialDeviceType } = verification.authenticationInfo;
-  db.update(credentials)
+  await db
+    .update(credentials)
     .set({
       counter: newCounter,
       lastUsedAt: new Date(),
@@ -90,7 +91,7 @@ export async function finishAuthentication(
     .where(eq(credentials.id, stored.id))
     .run();
 
-  const user = getUserById(db, stored.userId);
+  const user = await getUserById(db, stored.userId);
   if (!user) return fail("unknown_credential", "Account no longer exists");
   return { ok: true, user };
 }
